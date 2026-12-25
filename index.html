@@ -1,0 +1,3257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nutshell — My Day & Microhabit Tracker</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for genuine .xlsx Excel workbook generation -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter & Fraunces for calm morning-editorial feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Fraunces', 'Georgia', 'serif']
+          },
+          colors: {
+            alabaster: '#FAF8F5',
+            sage: '#2E6F40',
+            sageLight: '#E8F3EB',
+            amberWarn: '#D97706',
+            amberLight: '#FEF3C7',
+            coral: '#E11D48',
+            coralLight: '#FFE4E6',
+            obsBlue: '#3B82F6',
+            obsLight: '#EFF6FF',
+            nightBg: '#0F172A',
+            nightCard: '#1E293B'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #FAF8F5;
+      color: #1C1917;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+    html.dark body {
+      background-color: #0F172A;
+      color: #F1F5F9;
+    }
+    /* Soft diagonal stripes for scheduled pause / rest days (e.g., 7-day pill break) */
+    .striped-pause {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(148, 163, 184, 0.16),
+        rgba(148, 163, 184, 0.16) 6px,
+        rgba(148, 163, 184, 0.32) 6px,
+        rgba(148, 163, 184, 0.32) 12px
+      );
+    }
+    html.dark .striped-pause {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(71, 85, 105, 0.28),
+        rgba(71, 85, 105, 0.28) 6px,
+        rgba(51, 65, 85, 0.5) 6px,
+        rgba(51, 65, 85, 0.5) 12px
+      );
+    }
+    /* Breathing pacer animation */
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(0.85); opacity: 0.75; }
+      50% { transform: scale(1.15); opacity: 1; }
+    }
+    .breathe-circle {
+      transition: transform 1s linear, background-color 0.6s ease;
+    }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(120, 113, 108, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-200 selection:text-emerald-950">
+
+  <!-- Toast Notification Banner (No alert() or confirm() used anywhere) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Container -->
+  <div class="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- ==================== TOP NAVIGATION & CONTROLS BAR ==================== -->
+    <header class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+      <!-- Brand & Greeting -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-800 dark:bg-indigo-500 text-white flex items-center justify-center shadow-sm shrink-0">
+            <!-- Nut / Sprout SVG -->
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c4.97 0 9 4.03 9 9 0 4.97-4.03 9-9 9s-9-4.03-9-9c0-2.4.94-4.58 2.47-6.2C7.1 4.1 9.43 3 12 3z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m0-8c-1.5-2-4-2.5-5-1.5s.5 3.5 5 3.5zm0 0c1.5-2 4-2.5 5-1.5s-.5 3.5-5 3.5z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-serif text-lg sm:text-xl font-semibold tracking-tight text-stone-900 dark:text-slate-100">Nutshell</h1>
+              <span id="nightstandBadge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-200 border border-indigo-700/60">Nightstand Shield Active</span>
+            </div>
+            <p id="greetingSubtitle" class="text-xs sm:text-sm text-stone-500 dark:text-slate-400">Good morning — your day in a nutshell</p>
+          </div>
+        </div>
+
+        <!-- Mobile Settings Gear -->
+        <button onclick="openSettingsModal()" title="Settings & Demo Data" class="lg:hidden p-2.5 rounded-xl border border-stone-200 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+
+      <!-- Date Navigator & Action Buttons -->
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+        <!-- Date Stepper -->
+        <div class="flex items-center bg-stone-100/90 dark:bg-slate-900/80 border border-stone-200/80 dark:border-slate-700 rounded-xl p-1">
+          <button onclick="shiftSelectedDate(-1)" title="Previous Day" class="p-1.5 sm:px-2.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <div class="relative flex items-center px-2">
+            <input id="datePickerInput" type="date" onchange="handleDatePicker(this.value)" class="bg-transparent text-xs sm:text-sm font-semibold text-stone-800 dark:text-slate-100 focus:outline-none cursor-pointer" />
+          </div>
+          <button id="jumpTodayBtn" onclick="jumpToToday()" class="hidden text-[11px] font-semibold px-2 py-1 mr-1 rounded-md bg-emerald-700 text-white hover:bg-emerald-800 transition">
+            Today
+          </button>
+          <button onclick="shiftSelectedDate(1)" title="Next Day" class="p-1.5 sm:px-2.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- Right Action Controls -->
+        <div class="flex items-center gap-2">
+          <!-- Nightstand Mode Toggle -->
+          <button id="nightstandBtn" onclick="toggleNightstandMode()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-stone-200 dark:border-indigo-500/50 bg-stone-50 dark:bg-indigo-950/80 text-stone-700 dark:text-indigo-200 hover:bg-stone-100 dark:hover:bg-indigo-900/80 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            <span id="nightstandBtnText">Nightstand</span>
+          </button>
+
+          <!-- Prominent Excel Export (.xlsx) -->
+          <button onclick="openExportModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            <span>Export .xlsx</span>
+          </button>
+
+          <!-- Desktop Settings Gear -->
+          <button onclick="openSettingsModal()" title="Settings & Demo Data" class="hidden lg:flex p-2 rounded-xl border border-stone-200 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 1. NIGHTSTAND SLEEP TOGGLE BANNER ==================== -->
+    <section id="sleepBannerSection" class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-4 shadow-sm transition">
+      <!-- Dynamic content populated by renderSleepBanner() -->
+    </section>
+
+    <!-- ==================== 2. TOP 4-HEADLINE BRIEFING (SCHLAGZEILEN BAR) ==================== -->
+    <section id="newsSection" class="transition-all">
+      <!-- Dynamic content populated by renderNewsSection() -->
+    </section>
+
+    <!-- ==================== MAIN TWO-COLUMN RESPONSIVE GRID ==================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT / PRIMARY COLUMN: MICROHABITS & CUSTOM QUESTIONS (7 cols) -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <!-- Header & Progress Summary -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-stone-100 dark:border-slate-700/80">
+            <div>
+              <h2 class="font-serif text-lg font-semibold text-stone-900 dark:text-slate-100">Microhabits & Daily Questions</h2>
+              <p id="habitsProgressSub" class="text-xs text-stone-500 dark:text-slate-400">Tap any habit title or calendar icon to inspect its color-coded month</p>
+            </div>
+            <button onclick="openHabitBuilderModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-900 hover:bg-stone-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white shadow-sm transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              <span>Add Habit / Question</span>
+            </button>
+          </div>
+
+          <!-- Grouped Habit Cards Container -->
+          <div id="habitsListContainer" class="space-y-5"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT / SECONDARY COLUMN: DAILY SPARK + FOOD & PAIN LOGS (5 cols) -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- 7. DAILY SMART SUGGESTION ("TODAY'S SPARK") -->
+        <section id="sparkSection" class="bg-gradient-to-br from-emerald-50/90 via-white to-amber-50/50 dark:from-slate-800 dark:via-slate-800/95 dark:to-indigo-950/40 border border-emerald-200/70 dark:border-slate-700 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <!-- Populated by renderDailySpark() -->
+        </section>
+
+        <!-- 6A. LOW-FRICTION FOOD LOG -->
+        <section class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-serif text-base sm:text-lg font-semibold text-stone-900 dark:text-slate-100 flex items-center gap-2">
+                <span>Food & Meals Log</span>
+              </h2>
+              <p class="text-xs text-stone-500 dark:text-slate-400">Quick plain-text meals + optional trigger tags</p>
+            </div>
+            <span id="foodCountBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-stone-100 dark:bg-slate-700 text-stone-600 dark:text-slate-300">0 meals</span>
+          </div>
+
+          <!-- Meal Slot Tabs -->
+          <div id="mealSlotTabs" class="grid grid-cols-4 gap-1.5 bg-stone-100 dark:bg-slate-900/70 p-1 rounded-xl text-xs font-medium">
+            <!-- Rendered dynamically -->
+          </div>
+
+          <!-- Quick Input + Add -->
+          <div class="space-y-2">
+            <div class="flex gap-2">
+              <input id="foodTextInput" type="text" placeholder="e.g., Porridge with berries, flat white..." onkeydown="if(event.key==='Enter') addFoodEntry()" class="flex-1 px-3 py-2 rounded-xl text-sm bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-stone-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/40" />
+              <button onclick="addFoodEntry()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 text-white transition shrink-0">
+                + Log
+              </button>
+            </div>
+
+            <!-- Trigger Tags -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="text-[11px] text-stone-400 dark:text-slate-500 mr-0.5">Triggers:</span>
+              <div id="foodTriggerChips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- 1-Tap Usuals / Recent Meals -->
+            <div class="pt-1">
+              <p class="text-[11px] text-stone-400 dark:text-slate-500 mb-1">1-Tap Usuals:</p>
+              <div id="foodUsualsChips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Today's Logged Meals List -->
+          <div id="foodEntriesList" class="space-y-2 pt-1"></div>
+        </section>
+
+        <!-- 6B. PAIN & SYMPTOM LOG -->
+        <section class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-serif text-base sm:text-lg font-semibold text-stone-900 dark:text-slate-100">Pain & Body Symptom Log</h2>
+              <p class="text-xs text-stone-500 dark:text-slate-400">Track severity, onset time & remedies</p>
+            </div>
+            <button onclick="openPainCalendarModal()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Pain Calendar</span>
+            </button>
+          </div>
+
+          <!-- Quick Pain Location Chips -->
+          <div>
+            <label class="block text-[11px] font-medium text-stone-500 dark:text-slate-400 mb-1.5">Location / Symptom Type</label>
+            <div id="painLocationChips" class="flex flex-wrap gap-1.5"></div>
+            <input id="customPainTypeInput" type="text" placeholder="Custom symptom location..." class="hidden mt-2 w-full px-3 py-1.5 rounded-xl text-xs bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+          </div>
+
+          <!-- Severity 1-10 Slider & Time -->
+          <div class="bg-stone-50 dark:bg-slate-900/70 border border-stone-200/70 dark:border-slate-700/80 rounded-xl p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-stone-600 dark:text-slate-300">Severity Intensity</span>
+              <span id="painSeverityBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">4 / 10 — Moderate</span>
+            </div>
+            <input id="painSeveritySlider" type="range" min="1" max="10" value="4" oninput="updatePainSliderBadge(this.value)" class="w-full accent-rose-600 cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-stone-400">
+              <span>1 Mild</span>
+              <span>5 Moderate</span>
+              <span>10 Severe</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <div>
+                <label class="block text-[10px] text-stone-400 mb-0.5">Onset Time</label>
+                <input id="painTimeInput" type="time" value="14:00" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-[10px] text-stone-400 mb-0.5">Note / Remedy (optional)</label>
+                <input id="painNoteInput" type="text" placeholder="e.g., 1h after lunch, took 400mg ibuprofen" onkeydown="if(event.key==='Enter') addPainEntry()" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <button onclick="addPainEntry()" class="w-full py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">
+              + Record Symptom Episode
+            </button>
+          </div>
+
+          <!-- Logged Pain Episodes for Selected Date -->
+          <div id="painEntriesList" class="space-y-2"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL CONTAINER (CALENDAR, BUILDER, EXPORT, SETTINGS) ==================== -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div id="modalBox" class="bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-xl p-4 sm:p-6 relative">
+      <!-- Dynamic Modal Content -->
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================================
+       NUTSHELL — STATE ARCHITECTURE, STORAGE & REALISTIC 24-DAY DEMO SEEDER
+       ============================================================================ */
+    const STORAGE_KEY = 'nutshell_app_state_v1';
+
+    // Helper: Format local Date to YYYY-MM-DD reliably
+    function toDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateStr(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d, 12, 0, 0);
+    }
+
+    function addDaysStr(str, delta) {
+      const dt = parseDateStr(str);
+      dt.setDate(dt.getDate() + delta);
+      return toDateStr(dt);
+    }
+
+    function daysBetween(startStr, targetStr) {
+      const a = parseDateStr(startStr);
+      const b = parseDateStr(targetStr);
+      return Math.round((b - a) / (1000 * 60 * 60 * 24));
+    }
+
+    const TODAY_STR = toDateStr(new Date());
+
+    // Curated, realistic built-in fallback headlines (UK, DE, Global, Peer-Reviewed Medical)
+    const FALLBACK_NEWS = [
+      {
+        id: 'uk',
+        badge: 'UK',
+        badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300',
+        source: 'BBC News / The Guardian',
+        headline: 'NHS rolls out rapid community diagnostic hubs to cut waiting lists for chronic fatigue and pain',
+        summary: 'Twenty-four new regional diagnostic centres across England and Scotland are opening extended morning and weekend slots for blood panels, imaging, and sleep screenings. Health officials state the one-visit model trims referral bottlenecks by up to six weeks. General practitioners can book patients directly into same-week assessment pathways starting next month.',
+        url: 'https://www.bbc.com/news/uk'
+      },
+      {
+        id: 'de',
+        badge: 'DE',
+        badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300',
+        source: 'Tagesschau / DIE ZEIT',
+        headline: 'Deutschlandticket & Bahn-Sanierung: Neue Hochleistungskorridore sollen Pünktlichkeit im Fernverkehr stabilisieren',
+        summary: 'Die Deutsche Bahn und das Verkehrsministerium haben den Zeitplan für die nächste Etappe der Generalsanierung zentraler Schienenkorridore vorgestellt. Durch gebündelte Bauabschnitte statt jahrelanger Teilbaustellen sollen Verspätungen an Knotenpunkten spürbar sinken. Für Pendler im Regionalverkehr werden während der Sperrpausen eng getaktete Expressbusse eingerichtet.',
+        url: 'https://www.tagesschau.de/'
+      },
+      {
+        id: 'global',
+        badge: 'Global',
+        badgeClass: 'bg-stone-200 text-stone-800 dark:bg-slate-700 dark:text-slate-200',
+        source: 'Reuters International',
+        headline: 'Clean grid milestone: Solar and wind surpass coal generation across major OECD grids for full half-year',
+        summary: 'Grid operators across Europe, North America, and parts of East Asia reported record utility-scale battery storage deployments alongside wind and solar output. Utility analysts note that cheaper four-hour grid batteries are smoothing evening peak demand that previously relied on fossil peaker plants. Cross-border interconnectors further reduced curtailment during windy weeks.',
+        url: 'https://www.reuters.com/world/'
+      },
+      {
+        id: 'med',
+        badge: 'Medical · Nature',
+        badgeClass: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+        source: 'Nature Medicine (Peer-Reviewed)',
+        headline: 'Gut microbiome rhythmicity links consistent morning sleep-wake timing to lower inflammatory pain sensitivity',
+        summary: 'Researchers publishing in Nature Medicine tracked 1,400 adults using actigraphy and multi-omic stool profiling, discovering that regular wake-up timing stabilizes short-chain fatty acid production. Participants with less than 45 minutes of wake-time drift exhibited significantly lower systemic inflammatory markers and fewer migraine or gastrointestinal pain flares. The findings highlight circadian regularity—even independent of total sleep hours—as a modifiable lever for pain management.',
+        url: 'https://www.nature.com/nm/'
+      }
+    ];
+
+    // 10 Rotating Daily Microhabit Guides ("Today's Spark")
+    const SPARK_LIBRARY = [
+      {
+        id: 'spark_box',
+        title: 'Box Breathing (4–4–4–4)',
+        category: 'Nervous System Reset',
+        durationSec: 64,
+        mode: 'box_breath',
+        timeOfDay: 'Anytime',
+        summary: 'Calm sympathetic stress in 60 seconds using an even 4-second breath cadence.',
+        steps: [
+          'Sit upright with relaxed shoulders and exhale gently through your mouth.',
+          'Inhale slowly through your nose for 4 seconds.',
+          'Hold softly at the top for 4 seconds without clenching your throat.',
+          'Exhale smoothly for 4 seconds, then rest empty for 4 seconds. Repeat 4 cycles.'
+        ]
+      },
+      {
+        id: 'spark_daylight',
+        title: 'Morning Daylight Anchor',
+        category: 'Circadian Rhythm',
+        durationSec: 120,
+        mode: 'timer',
+        timeOfDay: 'Morning',
+        summary: 'Step outside or open a window for 2–5 minutes of natural outdoor lux to anchor tonight’s melatonin.',
+        steps: [
+          'Within 60 minutes of waking, step onto a balcony, doorstep, or open window (glass filters key wavelengths).',
+          'Face toward the bright sky—never stare directly at the sun—without sunglasses for 2 to 5 minutes.',
+          'Pair it with your first glass of water so the cue becomes automatic.'
+        ]
+      },
+      {
+        id: 'spark_bodyscan',
+        title: '2-Minute Body Scan Meditation',
+        category: 'Mindfulness',
+        durationSec: 120,
+        mode: 'timer',
+        timeOfDay: 'Morning',
+        summary: 'Notice subtle tension from forehead to toes before the day speeds up.',
+        steps: [
+          'Close your eyes or soften your gaze downward; let your hands rest heavily on your lap.',
+          'Spend 30 seconds scanning forehead, eyes, and jaw—let your tongue drop from the roof of your mouth.',
+          'Move attention down through neck, chest, stomach, and legs, noticing warmth or tightness without judging it.',
+          'Take one full deep breath and open your eyes.'
+        ]
+      },
+      {
+        id: 'spark_sigh',
+        title: 'Double-Inhale Physiological Sigh',
+        category: 'Rapid Calm',
+        durationSec: 45,
+        mode: 'sigh_breath',
+        timeOfDay: 'Anytime',
+        summary: 'Stanford-studied breathing reflex that offloads carbon dioxide and slows heart rate fast.',
+        steps: [
+          'Take a deep nasal inhale until your lungs feel ~80% full.',
+          'Immediately sneak in a second short sharp nasal sniff to pop open tiny alveoli.',
+          'Exhale very slowly and audibly through pursed lips for 6–8 seconds.',
+          'Repeat 3 to 5 times.'
+        ]
+      },
+      {
+        id: 'spark_jaw',
+        title: 'Jaw, Tongue & Shoulder Unclench',
+        category: 'Physical Micro-Reset',
+        durationSec: 45,
+        mode: 'timer',
+        timeOfDay: 'Anytime',
+        summary: 'Interrupt hidden desk tension that often triggers afternoon tension headaches.',
+        steps: [
+          'Leave a tiny gap between your upper and lower molars ("lips together, teeth apart").',
+          'Roll both shoulders up toward your ears for 3 seconds, then drop them completely.',
+          'Tilt right ear gently toward right shoulder for two slow breaths, then switch sides.'
+        ]
+      },
+      {
+        id: 'spark_202020',
+        title: '20-20-20 Eye & Posture Reset',
+        category: 'Screen Hygiene',
+        durationSec: 30,
+        mode: 'timer',
+        timeOfDay: 'Anytime',
+        summary: 'Relax ciliary eye muscles and lengthen your upper spine.',
+        steps: [
+          'Look away from all screens toward a distant object at least 20 feet (6 meters) away.',
+          'Blink slowly 5 times to replenish tear film.',
+          'Imagine a string lifting the crown of your head while tucking your chin slightly.'
+        ]
+      },
+      {
+        id: 'spark_tea',
+        title: 'Mindful Warm Hydration Pause',
+        category: 'Digestion & Calm',
+        durationSec: 90,
+        mode: 'timer',
+        timeOfDay: 'Anytime',
+        summary: 'Drink water or herbal tea for 90 seconds without touching a phone or keyboard.',
+        steps: [
+          'Hold a warm mug or glass of water with both hands.',
+          'Notice temperature and aroma before taking the first sip.',
+          'Take 4 unhurried sips while letting your eyes rest on something non-digital.'
+        ]
+      },
+      {
+        id: 'spark_braindump',
+        title: '3-Line Cognitive Brain Dump',
+        category: 'Mental Clarity',
+        durationSec: 90,
+        mode: 'timer',
+        timeOfDay: 'Morning',
+        summary: 'Clear working-memory clutter by parking three thoughts on paper or in your Daily Reflection.',
+        steps: [
+          'Line 1: Write the single task that would make today feel worthwhile.',
+          'Line 2: Write one nagging worry or errand so your brain stops rehearsing it.',
+          'Line 3: Write one small kindness for your body today (early sleep, walk, warm lunch).'
+        ]
+      },
+      {
+        id: 'spark_thoracic',
+        title: 'Seated Thoracic Open-Book Stretch',
+        category: 'Mobility',
+        durationSec: 60,
+        mode: 'timer',
+        timeOfDay: 'Anytime',
+        summary: 'Mobilize a stiff mid-back after sitting or sleeping curled up.',
+        steps: [
+          'Sit tall with knees forward; place hands lightly behind your head.',
+          'Inhale and gently arch your upper chest over the chair back without straining your lower spine.',
+          'Exhale and rotate slowly to the left for 2 breaths, then to the right for 2 breaths.'
+        ]
+      },
+      {
+        id: 'spark_gratitude',
+        title: 'Specific Micro-Gratitude Anchor',
+        category: 'Evening Wind-Down',
+        durationSec: 60,
+        mode: 'timer',
+        timeOfDay: 'Evening',
+        summary: 'Recall one concrete sensory detail that went well today—specificity beats generic lists.',
+        steps: [
+          'Skip broad answers ("family") and pick one tiny moment ("the quiet 10 minutes drinking coffee while it rained").',
+          'Replay the visual or physical feeling for 20 seconds.',
+          'Optionally jot a 5-word reminder into your Daily Reflection.'
+        ]
+      }
+    ];
+
+    const FOOD_TRIGGERS = ['Dairy', 'Gluten', 'Alcohol', 'Caffeine', 'High Sugar', 'Late Meal'];
+    const PAIN_LOCATIONS = ['Headache / Migraine', 'Stomach / Digestion', 'Pelvic / Cramps', 'Back / Neck', 'Joint / Muscle', 'Custom...'];
+
+    // Mood Chip Palette for Calendar Dots & Badges
+    const MOOD_COLORS = {
+      'Happy':   { dot: '#16A34A', chip: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700' },
+      'Calm':    { dot: '#0D9488', chip: 'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950/80 dark:text-teal-200 dark:border-teal-700' },
+      'Focused': { dot: '#2563EB', chip: 'bg-blue-100 text-blue-900 border-blue-300 dark:bg-blue-950/80 dark:text-blue-200 dark:border-blue-700' },
+      'Tired':   { dot: '#D97706', chip: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-700' },
+      'Sad':     { dot: '#6366F1', chip: 'bg-indigo-100 text-indigo-900 border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-200 dark:border-indigo-700' },
+      'Angry':   { dot: '#E11D48', chip: 'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950/80 dark:text-rose-200 dark:border-rose-700' },
+      'Anxious': { dot: '#9333EA', chip: 'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/80 dark:text-purple-200 dark:border-purple-700' }
+    };
+
+    function getMoodColorObj(tag, idx = 0) {
+      if (MOOD_COLORS[tag]) return MOOD_COLORS[tag];
+      const fallbackDots = ['#0284C7', '#059669', '#D97706', '#7C3AED', '#DB2777'];
+      return {
+        dot: fallbackDots[idx % fallbackDots.length],
+        chip: 'bg-stone-200 text-stone-800 border-stone-300 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'
+      };
+    }
+
+    // Build default habits + 23 days of rich realistic demo history
+    function createSeededState() {
+      // Set Pill cycle start 24 days before today so user sees 21 active days + pause week right on the calendar!
+      const pillCycleStart = addDaysStr(TODAY_STR, -23);
+
+      const habits = [
+        {
+          id: 'h_pill',
+          title: 'The Pill',
+          timeOfDay: 'Morning',
+          type: 'checkmark', // values: 'done', 'late', 'missed'
+          schedule: { type: 'cyclical', activeDays: 21, pauseDays: 7, startDate: pillCycleStart }
+        },
+        {
+          id: 'h_sleep',
+          title: 'Sleep Duration',
+          timeOfDay: 'Morning',
+          type: 'duration', // value: { hours: 7.8, bedTime: '23:10', wakeTime: '06:58' }
+          isSystemSleep: true,
+          targetHours: 7.5,
+          warnHours: 6.0,
+          schedule: { type: 'daily' }
+        },
+        {
+          id: 'h_water',
+          title: 'Morning Water before Coffee',
+          timeOfDay: 'Morning',
+          type: 'checkmark',
+          schedule: { type: 'daily' }
+        },
+        {
+          id: 'h_feeling',
+          title: 'How have I been feeling?',
+          timeOfDay: 'Anytime',
+          type: 'scale',
+          options: ['Good', 'Medium-Good', 'Medium', 'Medium-Bad', 'Bad'],
+          schedule: { type: 'observational' }
+        },
+        {
+          id: 'h_mood',
+          title: 'Mood & Emotions',
+          timeOfDay: 'Anytime',
+          type: 'chips',
+          multiSelect: true,
+          options: ['Happy', 'Calm', 'Focused', 'Tired', 'Sad', 'Angry', 'Anxious'],
+          schedule: { type: 'observational' }
+        },
+        {
+          id: 'h_pee',
+          title: 'How many times did I pee?',
+          timeOfDay: 'Anytime',
+          type: 'counter',
+          counterMode: 'observation', // 'observation' (neutral blue) or 'goal'
+          targetCount: 6,
+          schedule: { type: 'observational' }
+        },
+        {
+          id: 'h_reflection',
+          title: 'Daily Reflection / Notes',
+          timeOfDay: 'Evening',
+          type: 'text',
+          placeholder: 'Any observations, dreams, energy shifts, or thoughts today...',
+          schedule: { type: 'observational' }
+        }
+      ];
+
+      const logs = {}; // logs[dateStr] = { habits: { [habitId]: { value, note, timestamps } }, foods: [], pains: [] }
+
+      const sampleReflections = [
+        'Slept deeply after avoiding afternoon espresso; woke up before alarm.',
+        'Busy morning meetings, short walk outside at lunch really cleared head.',
+        'Slightly bloated after cheesy pasta dinner; went to bed early.',
+        'Calm productive day, read 20 pages before turning off the lamp.',
+        'Started pill pause week—mild temple headache in the morning, better after water.',
+        'Long rainy afternoon walk, energy stayed steady all day.',
+        'Late dinner with friends, noticed lighter sleep.',
+        'Great focus block before noon; shoulders felt relaxed.'
+      ];
+
+      // Seed past 22 days (i = -22 up to -1) + light partial morning start for TODAY (i = 0)
+      for (let i = -22; i <= 0; i++) {
+        const dStr = addDaysStr(TODAY_STR, i);
+        const dayLog = { habits: {}, foods: [], pains: [] };
+
+        // Determine pill cycle day
+        const cycleIdx = ((daysBetween(pillCycleStart, dStr) % 28) + 28) % 28; // 0..27
+        const isPause = cycleIdx >= 21;
+
+        if (i < 0) {
+          // 1. Pill
+          if (!isPause) {
+            if (i === -9) {
+              dayLog.habits['h_pill'] = { value: 'missed', note: 'Forgot pack during early train' };
+            } else if (i === -15 || i === -4) {
+              dayLog.habits['h_pill'] = { value: 'late', note: 'Took 3h later after brunch' };
+            } else {
+              dayLog.habits['h_pill'] = { value: 'done', note: '' };
+            }
+          }
+
+          // 2. Sleep Duration (realistic variation, slightly lower on couple of nights)
+          const sleepSamples = [7.8, 7.6, 6.4, 8.1, 7.5, 5.7, 7.9, 8.2, 6.8, 7.7, 7.4, 8.0, 5.8, 7.6, 7.9, 6.5, 8.3, 7.7, 7.2, 7.8, 6.3, 8.0];
+          const hrs = sleepSamples[Math.abs(i) % sleepSamples.length];
+          const bedH = hrs < 6.5 ? '00:35' : (hrs > 7.9 ? '22:45' : '23:15');
+          const wakeH = hrs > 8.0 ? '07:00' : '06:55';
+          dayLog.habits['h_sleep'] = {
+            value: { hours: hrs, bedTime: bedH, wakeTime: wakeH },
+            note: hrs < 6.0 ? 'Woke up once around 3am' : ''
+          };
+
+          // 3. Morning Water
+          const waterVal = (i === -10 || i === -3) ? 'missed' : (i === -6 ? 'late' : 'done');
+          dayLog.habits['h_water'] = { value: waterVal, note: '' };
+
+          // 4. Feeling Scale
+          let feelChoice = 'Good';
+          if (hrs < 6.0 || isPause && cycleIdx === 22) feelChoice = 'Medium-Bad';
+          else if (hrs < 6.8) feelChoice = 'Medium';
+          else if (Math.abs(i) % 3 === 0) feelChoice = 'Medium-Good';
+          if (i === -10) feelChoice = 'Bad';
+          dayLog.habits['h_feeling'] = { value: feelChoice, note: '' };
+
+          // 5. Mood Chips
+          let moods = ['Calm', 'Focused'];
+          if (feelChoice === 'Good') moods = (Math.abs(i) % 2 === 0) ? ['Happy', 'Calm'] : ['Happy', 'Focused'];
+          else if (feelChoice === 'Medium-Good') moods = ['Calm', 'Focused'];
+          else if (feelChoice === 'Medium') moods = ['Tired', 'Calm'];
+          else if (feelChoice === 'Medium-Bad') moods = ['Tired', 'Anxious'];
+          else if (feelChoice === 'Bad') moods = ['Tired', 'Sad', 'Angry'];
+          dayLog.habits['h_mood'] = { value: moods, note: '' };
+
+          // 6. Bathroom Counter (Observation Mode: 5 to 9 times)
+          const peeCount = 5 + ((Math.abs(i) * 3) % 5);
+          const peeTimes = [];
+          for (let p = 0; p < peeCount; p++) {
+            const hh = String(7 + Math.floor((p * 14) / peeCount)).padStart(2, '0');
+            const mm = String((p * 17) % 60).padStart(2, '0');
+            peeTimes.push(`${hh}:${mm}`);
+          }
+          dayLog.habits['h_pee'] = {
+            value: peeCount,
+            timestamps: peeTimes,
+            note: peeCount >= 9 ? 'Extra herbal tea in afternoon' : ''
+          };
+
+          // 7. Reflection text every ~2-3 days
+          if (Math.abs(i) % 2 === 1) {
+            dayLog.habits['h_reflection'] = {
+              value: sampleReflections[Math.abs(i) % sampleReflections.length],
+              note: ''
+            };
+          }
+
+          // 8. Sample Food Entries
+          dayLog.foods.push({
+            id: `f_${i}_1`,
+            slot: 'Breakfast',
+            text: Math.abs(i) % 2 === 0 ? 'Oat porridge with berries & flat white' : 'Sourdough toast, two eggs, green tea',
+            tags: Math.abs(i) % 2 === 0 ? ['Caffeine'] : ['Gluten', 'Caffeine'],
+            time: '08:10'
+          });
+          dayLog.foods.push({
+            id: `f_${i}_2`,
+            slot: 'Lunch',
+            text: Math.abs(i) % 3 === 0 ? 'Red lentil soup with pumpkin seeds' : 'Grilled chicken & quinoa salad bowl',
+            tags: [],
+            time: '12:45'
+          });
+          const cheesyNight = (i === -14 || i === -7 || i === -3);
+          dayLog.foods.push({
+            id: `f_${i}_3`,
+            slot: 'Dinner',
+            text: cheesyNight ? 'Creamy pasta carbonara & glass of red wine' : 'Baked salmon, roasted broccoli & rice',
+            tags: cheesyNight ? ['Dairy', 'Gluten', 'Alcohol', 'Late Meal'] : [],
+            time: cheesyNight ? '21:15' : '19:10'
+          });
+
+          // 9. Sample Pain Episodes (correlating nicely with pill pause start, short sleep, or dairy/wine nights!)
+          if (isPause && (cycleIdx === 21 || cycleIdx === 22)) {
+            dayLog.pains.push({
+              id: `p_${i}_1`,
+              location: 'Headache / Migraine',
+              severity: cycleIdx === 21 ? 6 : 4,
+              time: '10:20',
+              note: 'Pill pause week onset headache — magnesium + 400mg ibuprofen'
+            });
+          } else if (cheesyNight) {
+            dayLog.pains.push({
+              id: `p_${i}_2`,
+              location: 'Stomach / Digestion',
+              severity: 5,
+              time: '22:15',
+              note: 'Bloating & cramps 1h after late creamy pasta'
+            });
+          } else if (hrs < 6.0) {
+            dayLog.pains.push({
+              id: `p_${i}_3`,
+              location: 'Back / Neck',
+              severity: 3,
+              time: '15:30',
+              note: 'Stiff neck after short sleep'
+            });
+          }
+        } else {
+          // TODAY (i === 0): Leave open habits ready for morning interaction, plus 2 bathroom taps & breakfast
+          dayLog.habits['h_water'] = { value: 'done', note: '' };
+          dayLog.habits['h_pee'] = { value: 2, timestamps: ['07:20', '09:45'], note: '' };
+          dayLog.foods.push({
+            id: 'f_today_1',
+            slot: 'Breakfast',
+            text: 'Oat porridge with berries & flat white',
+            tags: ['Caffeine'],
+            time: '08:15'
+          });
+        }
+
+        logs[dStr] = dayLog;
+      }
+
+      // Simulate an active "Going to sleep" timestamp from last night (~7h 45m ago) so the user immediately gets to test the 1-tap "Good morning — tap to log wake-up" banner!
+      const simulatedBedTs = Date.now() - (7 * 60 + 42) * 60 * 1000;
+
+      return {
+        selectedDate: TODAY_STR,
+        nightstandMode: false,
+        newsCollapsed: false,
+        activeSleepStartTs: simulatedBedTs, // Ready to tap "Wake Up" on first visit!
+        sparkIndex: new Date().getDate() % SPARK_LIBRARY.length,
+        sparkExpanded: false,
+        usualMeals: [
+          { slot: 'Breakfast', text: 'Oat porridge with berries & flat white', tags: ['Caffeine'] },
+          { slot: 'Breakfast', text: 'Sourdough toast, two eggs, green tea', tags: ['Gluten', 'Caffeine'] },
+          { slot: 'Lunch', text: 'Red lentil soup with pumpkin seeds', tags: [] },
+          { slot: 'Dinner', text: 'Baked salmon, roasted broccoli & rice', tags: [] }
+        ],
+        habits,
+        logs
+      };
+    }
+
+    // Load or initialize state
+    let state = null;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        state = JSON.parse(raw);
+        state.selectedDate = TODAY_STR;
+      }
+    } catch (e) {
+      console.warn('Could not parse localStorage, seeding fresh state.', e);
+    }
+    if (!state || !Array.isArray(state.habits)) {
+      state = createSeededState();
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Storage save error:', e);
+      }
+    }
+
+    function ensureDayLog(dateStr) {
+      if (!state.logs[dateStr]) {
+        state.logs[dateStr] = { habits: {}, foods: [], pains: [] };
+      }
+      if (!state.logs[dateStr].habits) state.logs[dateStr].habits = {};
+      if (!state.logs[dateStr].foods) state.logs[dateStr].foods = [];
+      if (!state.logs[dateStr].pains) state.logs[dateStr].pains = [];
+      return state.logs[dateStr];
+    }
+
+    // UI transient state
+    let liveNewsItems = [...FALLBACK_NEWS];
+    let expandedNewsIds = new Set();
+    let sleepAdjustOpen = false;
+    let currentMealSlot = 'Breakfast';
+    let selectedFoodTriggers = new Set();
+    let selectedPainLocation = PAIN_LOCATIONS[0];
+    let openNoteHabitIds = new Set();
+
+    // Spark Timer State
+    let sparkTimerInterval = null;
+    let sparkSecondsRemaining = 0;
+    let sparkRunning = false;
+
+    /* ============================================================================
+       TOAST HELPER (NO alert() OR confirm())
+       ============================================================================ */
+    function showToast(message, tone = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = tone === 'success'
+        ? 'bg-stone-900 dark:bg-emerald-700 text-white'
+        : tone === 'warn'
+          ? 'bg-amber-700 text-white'
+          : 'bg-rose-700 text-white';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 ${bg}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 280);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* ============================================================================
+       SCHEDULE EVALUATOR (HANDLES DAILY, 21/7 CYCLICAL, WEEKDAYS, OBSERVATIONAL)
+       ============================================================================ */
+    function getHabitScheduleStatus(habit, dateStr) {
+      const sched = habit.schedule || { type: 'daily' };
+      if (sched.type === 'daily') {
+        return { isScheduled: true, isPause: false, badge: null };
+      }
+      if (sched.type === 'observational') {
+        return { isScheduled: true, isPause: false, isObservational: true, badge: 'Log Anytime' };
+      }
+      if (sched.type === 'weekdays') {
+        const dt = parseDateStr(dateStr);
+        const dayNum = dt.getDay(); // 0=Sun..6=Sat
+        const days = sched.days || [1, 2, 3, 4, 5];
+        const active = days.includes(dayNum);
+        return {
+          isScheduled: active,
+          isPause: !active,
+          badge: active ? 'Scheduled Day' : 'Rest Day'
+        };
+      }
+      if (sched.type === 'cyclical') {
+        const act = Math.max(1, Number(sched.activeDays) || 21);
+        const brk = Math.max(1, Number(sched.pauseDays) || 7);
+        const total = act + brk;
+        const start = sched.startDate || TODAY_STR;
+        const diff = daysBetween(start, dateStr);
+        const pos = ((diff % total) + total) % total; // 0 .. total-1
+        if (pos < act) {
+          return {
+            isScheduled: true,
+            isPause: false,
+            cycleDay: pos + 1,
+            cycleTotal: act,
+            badge: `Active: Day ${pos + 1} of ${act}`
+          };
+        } else {
+          const pauseDay = pos - act + 1;
+          return {
+            isScheduled: false,
+            isPause: true,
+            pauseDay,
+            pauseTotal: brk,
+            badge: `Pause Week: Day ${pauseDay} of ${brk}`
+          };
+        }
+      }
+      return { isScheduled: true, isPause: false, badge: null };
+    }
+
+    /* ============================================================================
+       HEADER, GREETING, DATE NAVIGATOR & NIGHTSTAND MODE
+       ============================================================================ */
+    function renderHeader() {
+      const htmlEl = document.documentElement;
+      if (state.nightstandMode) {
+        htmlEl.classList.add('dark');
+      } else {
+        htmlEl.classList.remove('dark');
+      }
+
+      document.getElementById('nightstandBadge').classList.toggle('hidden', !state.nightstandMode);
+      document.getElementById('nightstandBtnText').textContent = state.nightstandMode ? 'Exit Nightstand' : 'Nightstand';
+
+      const hr = new Date().getHours();
+      let greet = 'Good morning';
+      if (hr >= 12 && hr < 18) greet = 'Good afternoon';
+      else if (hr >= 18 || hr < 4) greet = 'Good evening';
+
+      const isToday = state.selectedDate === TODAY_STR;
+      const formattedDate = parseDateStr(state.selectedDate).toLocaleDateString('en-GB', {
+        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
+      });
+
+      document.getElementById('greetingSubtitle').textContent = state.nightstandMode
+        ? `${greet} — news hidden for calm sleep prep (${formattedDate})`
+        : isToday
+          ? `${greet} — Today, ${formattedDate}`
+          : `Viewing log for ${formattedDate}`;
+
+      document.getElementById('datePickerInput').value = state.selectedDate;
+      document.getElementById('jumpTodayBtn').classList.toggle('hidden', isToday);
+    }
+
+    function shiftSelectedDate(delta) {
+      state.selectedDate = addDaysStr(state.selectedDate, delta);
+      saveState();
+      renderAll();
+    }
+
+    function handleDatePicker(val) {
+      if (!val) return;
+      state.selectedDate = val;
+      saveState();
+      renderAll();
+    }
+
+    function jumpToToday() {
+      state.selectedDate = TODAY_STR;
+      saveState();
+      renderAll();
+    }
+
+    function toggleNightstandMode() {
+      state.nightstandMode = !state.nightstandMode;
+      saveState();
+      renderAll();
+      showToast(state.nightstandMode
+        ? 'Nightstand Mode enabled — dimmed theme & headlines hidden'
+        : 'Morning Editorial Mode restored');
+    }
+
+    /* ============================================================================
+       1. NIGHTSTAND SLEEP TOGGLE (EVENING -> MORNING ZERO-MATH LOOP)
+       ============================================================================ */
+    function formatElapsedSleep(startTs) {
+      const diffMs = Math.max(0, Date.now() - startTs);
+      const totalMins = Math.floor(diffMs / 60000);
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return `${h}h ${String(m).padStart(2, '0')}m`;
+    }
+
+    function renderSleepBanner() {
+      const el = document.getElementById('sleepBannerSection');
+      const dayLog = ensureDayLog(state.selectedDate);
+      const sleepHabit = state.habits.find(h => h.isSystemSleep) || state.habits.find(h => h.id === 'h_sleep');
+      const loggedSleep = sleepHabit ? dayLog.habits[sleepHabit.id]?.value : null;
+
+      const hasActiveTimer = Boolean(state.activeSleepStartTs);
+      let bannerHtml = '';
+
+      if (hasActiveTimer) {
+        const bedDate = new Date(state.activeSleepStartTs);
+        const bedTimeStr = bedDate.toTimeString().slice(0, 5);
+        const elapsedStr = formatElapsedSleep(state.activeSleepStartTs);
+
+        bannerHtml = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50/90 dark:bg-indigo-950/60 border border-emerald-200 dark:border-indigo-700/70 rounded-xl p-3.5">
+            <div class="flex items-start sm:items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-700 dark:bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-13.66l-.7.7M4.04 19.96l-.7.7M21 12h-1M4 12H3m16.96 7.96l-.7-.7M4.74 4.74l-.7-.7M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-semibold text-emerald-950 dark:text-indigo-100">Good morning — tap to log wake-up</h3>
+                  <span id="liveSleepElapsedBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 dark:bg-indigo-800 text-emerald-900 dark:text-indigo-100">${elapsedStr} elapsed</span>
+                </div>
+                <p class="text-xs text-emerald-800/80 dark:text-indigo-300 mt-0.5">Bedtime tapped at <strong>${bedTimeStr}</strong>. One tap saves your sleep duration automatically.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="completeWakeUpTap()" class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-800 hover:bg-emerald-900 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white shadow-sm transition">
+                I'm Awake — Log Sleep
+              </button>
+              <button onclick="cancelSleepTimer()" title="Cancel active timer" class="px-2.5 py-2 rounded-xl text-xs font-medium text-stone-600 dark:text-slate-300 hover:bg-stone-200/60 dark:hover:bg-slate-700 transition">
+                Cancel
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        // Show current day's sleep summary + "Going to sleep" tonight button
+        let statusText = 'No sleep logged for this date yet.';
+        let statusPill = '';
+        if (loggedSleep && typeof loggedSleep.hours === 'number') {
+          const h = Number(loggedSleep.hours).toFixed(1);
+          const colorCls = h >= 7.5
+            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
+            : h >= 6.0
+              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+              : 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-300';
+          statusPill = `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${colorCls}">${h} hrs</span>`;
+          statusText = loggedSleep.bedTime && loggedSleep.wakeTime
+            ? `Window: ${loggedSleep.bedTime} → ${loggedSleep.wakeTime}`
+            : `Logged manually (${h} hours)`;
+        }
+
+        bannerHtml = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-stone-100 dark:bg-slate-700 text-stone-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm sm:text-base font-semibold text-stone-900 dark:text-slate-100">Nightstand Sleep Toggle</h3>
+                  ${statusPill}
+                </div>
+                <p class="text-xs text-stone-500 dark:text-slate-400">${escapeHtml(statusText)}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="startGoingToSleep()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 hover:bg-stone-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white shadow-sm transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                <span>Going to sleep</span>
+              </button>
+              <button onclick="toggleManualSleepAdjust()" class="px-3 py-2 rounded-xl text-xs font-medium border border-stone-200 dark:border-slate-700 text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-700 transition">
+                Adjust times
+              </button>
+              ${sleepHabit ? `
+                <button onclick="openHabitCalendarModal('${sleepHabit.id}')" class="px-3 py-2 rounded-xl text-xs font-medium border border-stone-200 dark:border-slate-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-700 transition flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                  <span>Sleep Calendar</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      // Expandable Manual Sleep Editor (Bedtime / Wake-up / Slider)
+      const curBed = loggedSleep?.bedTime || '23:15';
+      const curWake = loggedSleep?.wakeTime || '07:05';
+      const curHrs = loggedSleep?.hours ?? 7.8;
+
+      const manualDrawer = sleepAdjustOpen ? `
+        <div class="mt-3.5 pt-3.5 border-t border-stone-200/80 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-medium text-stone-500 dark:text-slate-400 mb-1">Bedtime</label>
+            <input id="manualBedInput" type="time" value="${curBed}" onchange="recalcManualSleepFromTimes()" class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-medium text-stone-500 dark:text-slate-400 mb-1">Wake-up Time</label>
+            <input id="manualWakeInput" type="time" value="${curWake}" onchange="recalcManualSleepFromTimes()" class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+          </div>
+          <div class="sm:col-span-4">
+            <div class="flex justify-between text-[11px] font-medium text-stone-500 dark:text-slate-400 mb-1">
+              <span>Duration Slider</span>
+              <span id="manualSleepHrsLabel" class="font-bold text-stone-800 dark:text-slate-100">${Number(curHrs).toFixed(1)} hrs</span>
+            </div>
+            <input id="manualSleepSlider" type="range" min="0" max="14" step="0.1" value="${curHrs}" oninput="document.getElementById('manualSleepHrsLabel').textContent = Number(this.value).toFixed(1) + ' hrs'" class="w-full accent-emerald-700 cursor-pointer" />
+          </div>
+          <div class="sm:col-span-2 flex gap-1.5">
+            <button onclick="saveManualSleep()" class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white transition">
+              Save
+            </button>
+          </div>
+        </div>
+      ` : '';
+
+      el.innerHTML = bannerHtml + manualDrawer;
+    }
+
+    function startGoingToSleep() {
+      state.activeSleepStartTs = Date.now();
+      // Automatically engage Nightstand Mode shield if not active
+      if (!state.nightstandMode) {
+        state.nightstandMode = true;
+      }
+      saveState();
+      renderAll();
+      showToast('Goodnight! Sleep timer started & Nightstand Mode activated.');
+    }
+
+    function completeWakeUpTap() {
+      if (!state.activeSleepStartTs) return;
+      const now = new Date();
+      const bed = new Date(state.activeSleepStartTs);
+      const rawHrs = Math.max(0.1, (now - bed) / (1000 * 60 * 60));
+      const roundedHrs = Math.round(rawHrs * 10) / 10;
+      const bedStr = bed.toTimeString().slice(0, 5);
+      const wakeStr = now.toTimeString().slice(0, 5);
+
+      const sleepHabit = state.habits.find(h => h.isSystemSleep) || state.habits.find(h => h.id === 'h_sleep');
+      if (sleepHabit) {
+        const dayLog = ensureDayLog(state.selectedDate);
+        dayLog.habits[sleepHabit.id] = {
+          value: { hours: roundedHrs, bedTime: bedStr, wakeTime: wakeStr },
+          note: dayLog.habits[sleepHabit.id]?.note || ''
+        };
+      }
+      state.activeSleepStartTs = null;
+      if (state.nightstandMode) state.nightstandMode = false;
+      saveState();
+      renderAll();
+      showToast(`Good morning! Logged ${roundedHrs} hrs sleep (${bedStr} → ${wakeStr}).`);
+    }
+
+    function cancelSleepTimer() {
+      state.activeSleepStartTs = null;
+      saveState();
+      renderSleepBanner();
+      showToast('Active sleep timer cleared.', 'warn');
+    }
+
+    function toggleManualSleepAdjust() {
+      sleepAdjustOpen = !sleepAdjustOpen;
+      renderSleepBanner();
+    }
+
+    function recalcManualSleepFromTimes() {
+      const bedVal = document.getElementById('manualBedInput')?.value;
+      const wakeVal = document.getElementById('manualWakeInput')?.value;
+      if (!bedVal || !wakeVal) return;
+      const [bh, bm] = bedVal.split(':').map(Number);
+      const [wh, wm] = wakeVal.split(':').map(Number);
+      let diffMins = (wh * 60 + wm) - (bh * 60 + bm);
+      if (diffMins <= 0) diffMins += 24 * 60;
+      const hrs = Math.round((diffMins / 60) * 10) / 10;
+      const slider = document.getElementById('manualSleepSlider');
+      const lbl = document.getElementById('manualSleepHrsLabel');
+      if (slider) slider.value = hrs;
+      if (lbl) lbl.textContent = `${hrs.toFixed(1)} hrs`;
+    }
+
+    function saveManualSleep() {
+      const bedVal = document.getElementById('manualBedInput')?.value || '';
+      const wakeVal = document.getElementById('manualWakeInput')?.value || '';
+      const hrs = Number(document.getElementById('manualSleepSlider')?.value || 7.5);
+      const sleepHabit = state.habits.find(h => h.isSystemSleep) || state.habits.find(h => h.id === 'h_sleep');
+      if (sleepHabit) {
+        const dayLog = ensureDayLog(state.selectedDate);
+        dayLog.habits[sleepHabit.id] = {
+          value: { hours: Math.round(hrs * 10) / 10, bedTime: bedVal, wakeTime: wakeVal },
+          note: dayLog.habits[sleepHabit.id]?.note || ''
+        };
+      }
+      sleepAdjustOpen = false;
+      saveState();
+      renderAll();
+      showToast(`Sleep updated to ${hrs.toFixed(1)} hours.`);
+    }
+
+    /* ============================================================================
+       2. TOP 4-HEADLINE BRIEFING (SCHLAGZEILEN BAR) WITH LIVE RSS FALLBACK
+       ============================================================================ */
+    async function refreshHeadlines(showFeedback = false) {
+      const feeds = [
+        { id: 'uk', badge: 'UK', badgeClass: FALLBACK_NEWS[0].badgeClass, source: 'BBC UK', rss: 'https://feeds.bbci.co.uk/news/uk/rss.xml' },
+        { id: 'de', badge: 'DE', badgeClass: FALLBACK_NEWS[1].badgeClass, source: 'Tagesschau', rss: 'https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml' },
+        { id: 'global', badge: 'Global', badgeClass: FALLBACK_NEWS[2].badgeClass, source: 'BBC World', rss: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+        { id: 'med', badge: 'Medical · Nature', badgeClass: FALLBACK_NEWS[3].badgeClass, source: 'Nature Journal', rss: 'https://www.nature.com/nature.rss' }
+      ];
+
+      let updatedAny = false;
+      const results = await Promise.allSettled(
+        feeds.map(async (f, idx) => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3800);
+          try {
+            const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(f.rss)}`;
+            const res = await fetch(apiUrl, { signal: controller.signal });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error('Non-200');
+            const data = await res.json();
+            if (data && data.status === 'ok' && Array.isArray(data.items) && data.items.length > 0) {
+              const item = data.items[0];
+              const cleanDesc = (item.description || item.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (item.title && cleanDesc.length > 40) {
+                updatedAny = true;
+                return {
+                  id: f.id,
+                  badge: f.badge,
+                  badgeClass: f.badgeClass,
+                  source: data.feed?.title ? data.feed.title.slice(0, 32) : f.source,
+                  headline: item.title.trim(),
+                  summary: cleanDesc.slice(0, 380) + (cleanDesc.length > 380 ? '...' : ''),
+                  url: item.link || FALLBACK_NEWS[idx].url
+                };
+              }
+            }
+          } catch (_) {
+            clearTimeout(timer);
+          }
+          return FALLBACK_NEWS[idx];
+        })
+      );
+
+      liveNewsItems = results.map((r, i) => (r.status === 'fulfilled' ? r.value : FALLBACK_NEWS[i]));
+      renderNewsSection();
+      if (showFeedback) {
+        showToast(updatedAny ? 'Morning headlines refreshed from live feeds' : 'Loaded curated morning edition briefing');
+      }
+    }
+
+    function toggleNewsExpand(id) {
+      if (expandedNewsIds.has(id)) expandedNewsIds.delete(id);
+      else expandedNewsIds.add(id);
+      renderNewsSection();
+    }
+
+    function toggleCollapseNews() {
+      state.newsCollapsed = !state.newsCollapsed;
+      saveState();
+      renderNewsSection();
+    }
+
+    function renderNewsSection() {
+      const container = document.getElementById('newsSection');
+      // Hide news completely when Nightstand Mode is on (Doomscroll Shield)
+      if (state.nightstandMode) {
+        container.innerHTML = '';
+        return;
+      }
+
+      if (state.newsCollapsed) {
+        container.innerHTML = `
+          <div class="bg-white dark:bg-slate-800/90 border border-stone-200/90 dark:border-slate-700 rounded-2xl px-4 py-2.5 flex items-center justify-between shadow-sm">
+            <div class="flex items-center gap-2 text-xs text-stone-600 dark:text-slate-300">
+              <span class="font-semibold text-stone-800 dark:text-slate-100">Morning Schlagzeilen Briefing</span>
+              <span class="hidden sm:inline text-stone-400">· UK · DE · Global · Medical Journal</span>
+            </div>
+            <button onclick="toggleCollapseNews()" class="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline">
+              Expand 4 Headlines
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      const rowsHtml = liveNewsItems.map(item => {
+        const isOpen = expandedNewsIds.has(item.id);
+        return `
+          <div class="border-b last:border-b-0 border-stone-100 dark:border-slate-700/70">
+            <button onclick="toggleNewsExpand('${item.id}')" class="w-full text-left py-2.5 px-2 sm:px-3 rounded-xl hover:bg-stone-50 dark:hover:bg-slate-700/40 transition flex items-start sm:items-center justify-between gap-3">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 min-w-0">
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${item.badgeClass}">${escapeHtml(item.badge)}</span>
+                  <span class="text-[11px] font-medium text-stone-400 dark:text-slate-400">${escapeHtml(item.source)}</span>
+                </div>
+                <p class="text-xs sm:text-sm font-medium text-stone-800 dark:text-slate-100 leading-snug line-clamp-2 sm:line-clamp-1">${escapeHtml(item.headline)}</p>
+              </div>
+              <svg class="w-4 h-4 text-stone-400 shrink-0 mt-0.5 sm:mt-0 transition-transform ${isOpen ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            ${isOpen ? `
+              <div class="px-3 pb-3 pt-1 text-xs sm:text-sm text-stone-600 dark:text-slate-300 space-y-2 bg-stone-50/70 dark:bg-slate-900/40 rounded-xl mx-2 mb-2">
+                <p class="leading-relaxed">${escapeHtml(item.summary)}</p>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[11px] text-stone-400">Source: ${escapeHtml(item.source)}</span>
+                  <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline inline-flex items-center gap-1">
+                    <span>Read full source</span>
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7v7m0-7L10 14M5 5H3v16h16v-2"/></svg>
+                  </a>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="bg-white dark:bg-slate-800/95 border border-stone-200/90 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+          <div class="flex items-center justify-between px-2 pb-2 mb-1 border-b border-stone-100 dark:border-slate-700/80">
+            <div class="flex items-center gap-2">
+              <h2 class="font-serif text-sm sm:text-base font-semibold text-stone-900 dark:text-slate-100">Morning Schlagzeilen</h2>
+              <span class="text-[11px] text-stone-400 dark:text-slate-400 hidden sm:inline">Click any headline for a 3-sentence summary</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="refreshHeadlines(true)" title="Refresh Feeds" class="text-xs font-medium text-stone-500 hover:text-stone-800 dark:text-slate-400 dark:hover:text-slate-100 px-2 py-1 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-700 transition flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Refresh</span>
+              </button>
+              <button onclick="toggleCollapseNews()" class="text-xs font-medium text-stone-500 hover:text-stone-800 dark:text-slate-400 dark:hover:text-slate-100 px-2 py-1 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-700 transition">
+                Collapse briefing
+              </button>
+            </div>
+          </div>
+          <div class="divide-y divide-stone-100 dark:divide-slate-700/70">
+            ${rowsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    /* ============================================================================
+       3. FLEXIBLE MICROHABITS & CUSTOM QUESTIONS DASHBOARD
+       ============================================================================ */
+    function isHabitAnswered(habit, entry) {
+      if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return false;
+      if (habit.type === 'chips') return Array.isArray(entry.value) && entry.value.length > 0;
+      if (habit.type === 'duration') return typeof entry.value?.hours === 'number' && entry.value.hours > 0;
+      if (habit.type === 'counter') return typeof entry.value === 'number' && entry.value > 0;
+      return true;
+    }
+
+    function renderHabitsDashboard() {
+      const container = document.getElementById('habitsListContainer');
+      const dayLog = ensureDayLog(state.selectedDate);
+
+      // Compute active goal progress
+      let scheduledCount = 0;
+      let completedCount = 0;
+      state.habits.forEach(h => {
+        const st = getHabitScheduleStatus(h, state.selectedDate);
+        if (!st.isPause && !st.isObservational) {
+          scheduledCount++;
+          const entry = dayLog.habits[h.id];
+          if (h.type === 'checkmark' && (entry?.value === 'done' || entry?.value === 'late')) completedCount++;
+          else if (h.type === 'duration' && entry?.value?.hours > 0) completedCount++;
+          else if (h.type === 'counter' && Number(entry?.value || 0) >= (h.targetCount || 1)) completedCount++;
+        }
+      });
+
+      document.getElementById('habitsProgressSub').textContent =
+        `${completedCount} of ${scheduledCount} scheduled goal habits logged · Tap any title for monthly color calendar`;
+
+      const groups = ['Morning', 'Anytime', 'Evening'];
+      let html = '';
+
+      groups.forEach(groupName => {
+        const groupHabits = state.habits.filter(h => (h.timeOfDay || 'Anytime') === groupName);
+        if (groupHabits.length === 0) return;
+
+        html += `
+          <div class="space-y-2.5">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 dark:text-slate-400">${escapeHtml(groupName)}</span>
+              <div class="h-px flex-1 bg-stone-100 dark:bg-slate-700/70"></div>
+            </div>
+            <div class="space-y-2.5">
+              ${groupHabits.map(h => renderSingleHabitCard(h, dayLog.habits[h.id])).join('')}
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function renderSingleHabitCard(habit, entry) {
+      const schedStatus = getHabitScheduleStatus(habit, state.selectedDate);
+      const val = entry?.value;
+      const note = entry?.note || '';
+      const noteDrawerOpen = openNoteHabitIds.has(habit.id) || Boolean(note);
+
+      // Determine left accent border color
+      let borderAccent = 'border-l-4 border-l-stone-300 dark:border-l-slate-600';
+      if (schedStatus.isPause) {
+        borderAccent = 'border-l-4 border-l-slate-400 striped-pause';
+      } else if (habit.type === 'checkmark') {
+        if (val === 'done') borderAccent = 'border-l-4 border-l-emerald-700';
+        else if (val === 'late') borderAccent = 'border-l-4 border-l-amber-500';
+        else if (val === 'missed') borderAccent = 'border-l-4 border-l-rose-600';
+      } else if (habit.type === 'duration') {
+        const hrs = val?.hours;
+        if (typeof hrs === 'number') {
+          if (hrs >= (habit.targetHours || 7.5)) borderAccent = 'border-l-4 border-l-emerald-700';
+          else if (hrs >= (habit.warnHours || 6.0)) borderAccent = 'border-l-4 border-l-amber-500';
+          else borderAccent = 'border-l-4 border-l-rose-600';
+        }
+      } else if (habit.type === 'counter') {
+        if (habit.counterMode === 'observation') {
+          if (Number(val) > 0) borderAccent = 'border-l-4 border-l-blue-500';
+        } else {
+          const cnt = Number(val || 0);
+          const tgt = habit.targetCount || 1;
+          if (cnt >= tgt) borderAccent = 'border-l-4 border-l-emerald-700';
+          else if (cnt > 0) borderAccent = 'border-l-4 border-l-amber-500';
+        }
+      } else if (habit.type === 'scale' && val) {
+        borderAccent = 'border-l-4 border-l-emerald-600';
+      } else if (habit.type === 'chips' && Array.isArray(val) && val.length > 0) {
+        borderAccent = 'border-l-4 border-l-teal-600';
+      } else if (habit.type === 'text' && val) {
+        borderAccent = 'border-l-4 border-l-indigo-500';
+      }
+
+      // Render Interactive Control per Habit Input Type
+      let controlHtml = '';
+
+      if (schedStatus.isPause) {
+        controlHtml = `
+          <div class="flex items-center justify-between flex-wrap gap-2 pt-1">
+            <span class="text-xs font-medium text-stone-600 dark:text-slate-300">Scheduled Pause Day — neutral on your consistency stats.</span>
+            ${val === 'done' ? `
+              <button onclick="setHabitValue('${habit.id}', null)" class="text-xs px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-medium">Logged anyway (Undo)</button>
+            ` : `
+              <button onclick="setHabitValue('${habit.id}', 'done')" class="text-[11px] px-2.5 py-1 rounded-lg border border-stone-300 dark:border-slate-600 text-stone-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700">Log override anyway</button>
+            `}
+          </div>
+        `;
+      } else if (habit.type === 'checkmark') {
+        const btnCls = (target, activeBg) => val === target
+          ? `${activeBg} text-white font-semibold shadow-xs`
+          : 'bg-stone-100 dark:bg-slate-900/70 text-stone-600 dark:text-slate-300 hover:bg-stone-200/70 dark:hover:bg-slate-700';
+        controlHtml = `
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            <button onclick="toggleCheckmarkValue('${habit.id}', 'done')" class="px-3 py-1.5 rounded-xl text-xs transition flex items-center gap-1 ${btnCls('done', 'bg-emerald-700')}">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              <span>${habit.id === 'h_pill' ? 'Taken on time' : 'Done'}</span>
+            </button>
+            <button onclick="toggleCheckmarkValue('${habit.id}', 'late')" class="px-3 py-1.5 rounded-xl text-xs transition ${btnCls('late', 'bg-amber-600')}">
+              ${habit.id === 'h_pill' ? 'Taken late' : 'Partial / Late'}
+            </button>
+            <button onclick="toggleCheckmarkValue('${habit.id}', 'missed')" class="px-3 py-1.5 rounded-xl text-xs transition ${btnCls('missed', 'bg-rose-600')}">
+              Missed
+            </button>
+          </div>
+        `;
+      } else if (habit.type === 'duration') {
+        const hrs = val?.hours ?? '';
+        const windowTxt = val?.bedTime && val?.wakeTime ? `${val.bedTime}–${val.wakeTime}` : '';
+        controlHtml = `
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <div class="flex items-center gap-1.5 bg-stone-100 dark:bg-slate-900/80 rounded-xl px-2.5 py-1.5 border border-stone-200/80 dark:border-slate-700">
+              <input type="number" step="0.1" min="0" max="24" placeholder="0.0" value="${hrs}"
+                onchange="setDurationHours('${habit.id}', this.value)"
+                class="w-16 bg-transparent text-xs sm:text-sm font-bold text-stone-900 dark:text-slate-100 focus:outline-none" />
+              <span class="text-xs text-stone-500 dark:text-slate-400">hrs</span>
+            </div>
+            ${windowTxt ? `<span class="text-xs text-stone-500 dark:text-slate-400">(${escapeHtml(windowTxt)})</span>` : ''}
+            ${habit.isSystemSleep ? `
+              <button onclick="toggleManualSleepAdjust(); window.scrollTo({top:0, behavior:'smooth'});" class="text-xs font-medium text-emerald-800 dark:text-emerald-400 hover:underline ml-auto">
+                Edit bed/wake times
+              </button>
+            ` : ''}
+          </div>
+        `;
+      } else if (habit.type === 'counter') {
+        const count = Number(val || 0);
+        const isObs = habit.counterMode === 'observation';
+        const timestamps = entry?.timestamps || [];
+        controlHtml = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex items-center gap-1.5">
+              <button onclick="stepCounter('${habit.id}', -1)" class="w-8 h-8 rounded-xl bg-stone-100 dark:bg-slate-900 hover:bg-stone-200 dark:hover:bg-slate-700 text-stone-800 dark:text-slate-100 font-bold text-base flex items-center justify-center transition">−</button>
+              <input type="number" min="0" max="999" value="${count}"
+                onchange="setCounterDirect('${habit.id}', this.value)"
+                title="Click to type exact total"
+                class="w-14 text-center py-1 rounded-xl font-bold text-sm ${isObs ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-800' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200'} focus:outline-none" />
+              <button onclick="stepCounter('${habit.id}', 1)" class="w-8 h-8 rounded-xl ${isObs ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-700 hover:bg-emerald-800'} text-white font-bold text-base flex items-center justify-center shadow-xs transition">+</button>
+              ${!isObs ? `<span class="text-xs text-stone-400 ml-1">/ ${habit.targetCount || 1} target</span>` : `<span class="text-[11px] text-blue-600 dark:text-blue-400 ml-1">Observation tally</span>`}
+            </div>
+            ${timestamps.length > 0 ? `
+              <span class="text-[11px] text-stone-400 dark:text-slate-400 truncate max-w-[200px]" title="Tap times: ${escapeHtml(timestamps.join(', '))}">
+                Last: ${escapeHtml(timestamps[timestamps.length - 1])} (${timestamps.length}x)
+              </span>
+            ` : ''}
+          </div>
+        `;
+      } else if (habit.type === 'scale') {
+        const opts = habit.options || ['Good', 'Medium-Good', 'Medium', 'Medium-Bad', 'Bad'];
+        const scaleColors = [
+          'bg-emerald-700 text-white',
+          'bg-emerald-500 text-white',
+          'bg-amber-400 text-stone-950',
+          'bg-orange-500 text-white',
+          'bg-rose-600 text-white'
+        ];
+        controlHtml = `
+          <div class="flex flex-wrap gap-1.5 pt-1.5">
+            ${opts.map((opt, idx) => {
+              const colorIdx = opts.length === 1 ? 0 : Math.min(4, Math.round((idx / (opts.length - 1)) * 4));
+              const active = val === opt;
+              return `
+                <button onclick="toggleScaleOption('${habit.id}', '${escapeHtml(opt)}')"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-medium transition ${active ? scaleColors[colorIdx] + ' font-semibold shadow-xs ring-2 ring-offset-1 ring-stone-300 dark:ring-slate-600' : 'bg-stone-100 dark:bg-slate-900/80 text-stone-700 dark:text-slate-300 hover:bg-stone-200/70 dark:hover:bg-slate-700'}">
+                  ${escapeHtml(opt)}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (habit.type === 'chips') {
+        const opts = habit.options || ['Happy', 'Calm', 'Sad', 'Angry'];
+        const selectedArr = Array.isArray(val) ? val : (val ? [val] : []);
+        controlHtml = `
+          <div class="flex flex-wrap gap-1.5 pt-1.5">
+            ${opts.map((tag, idx) => {
+              const isSel = selectedArr.includes(tag);
+              const cObj = getMoodColorObj(tag, idx);
+              return `
+                <button onclick="toggleChipOption('${habit.id}', '${escapeHtml(tag)}')"
+                  class="px-2.5 py-1 rounded-full text-xs font-medium border transition flex items-center gap-1.5 ${isSel ? cObj.chip + ' font-semibold shadow-2xs' : 'bg-stone-50 dark:bg-slate-900/60 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:bg-stone-100'}">
+                  <span class="w-2 h-2 rounded-full" style="background:${cObj.dot}"></span>
+                  <span>${escapeHtml(tag)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (habit.type === 'text') {
+        controlHtml = `
+          <div class="pt-1.5">
+            <textarea rows="2" placeholder="${escapeHtml(habit.placeholder || 'Write your answer for today...')}"
+              oninput="saveTextHabit('${habit.id}', this.value)"
+              class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-stone-50 dark:bg-slate-900/80 border border-stone-200 dark:border-slate-700 text-stone-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/40">${escapeHtml(val || '')}</textarea>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="rounded-xl border border-stone-200/90 dark:border-slate-700/90 bg-stone-50/40 dark:bg-slate-800/60 p-3 sm:p-3.5 transition ${borderAccent}">
+          <!-- Top Row: Title + Schedule Badge + Calendar/Note/Edit icons -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openHabitCalendarModal('${habit.id}')" class="text-left text-sm font-semibold text-stone-900 dark:text-slate-100 hover:text-emerald-800 dark:hover:text-emerald-400 transition">
+                  ${escapeHtml(habit.title)}
+                </button>
+                ${schedStatus.badge ? `
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${schedStatus.isPause ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300' : schedStatus.isObservational ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300' : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'}">
+                    ${escapeHtml(schedStatus.badge)}
+                  </span>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Action Icons: Note, Calendar, Edit -->
+            <div class="flex items-center gap-1 shrink-0">
+              ${habit.type !== 'text' ? `
+                <button onclick="toggleNoteDrawer('${habit.id}')" title="Add daily note to this tracker" class="p-1.5 rounded-lg ${note ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/50' : 'text-stone-400 hover:text-stone-700 dark:hover:text-slate-200'} hover:bg-stone-200/50 dark:hover:bg-slate-700 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h6m-6 8l-4-4V5a2 2 0 012-2h14a2 2 0 012 2v11a2 2 0 01-2 2H7z"/></svg>
+                </button>
+              ` : ''}
+              <button onclick="openHabitCalendarModal('${habit.id}')" title="Open Monthly Color Calendar" class="px-2 py-1 rounded-lg text-[11px] font-medium text-stone-600 dark:text-slate-300 bg-white dark:bg-slate-900/70 border border-stone-200/80 dark:border-slate-700 hover:border-emerald-600 transition flex items-center gap-1">
+                <svg class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <span class="hidden sm:inline">Calendar</span>
+              </button>
+              ${!habit.isSystemSleep ? `
+                <button onclick="openHabitBuilderModal('${habit.id}')" title="Edit habit or schedule" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 hover:bg-stone-200/50 dark:hover:bg-slate-700 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Inline Interactive Control -->
+          ${controlHtml}
+
+          <!-- Optional Per-Day Note Drawer -->
+          ${noteDrawerOpen && habit.type !== 'text' ? `
+            <div class="mt-2 pt-2 border-t border-stone-200/60 dark:border-slate-700/60">
+              <input type="text" value="${escapeHtml(note)}" placeholder="Optional context note for today..."
+                oninput="saveHabitNote('${habit.id}', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-stone-700 dark:text-slate-200 focus:outline-none" />
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    /* ============================================================================
+       HABIT INLINE INTERACTION HANDLERS
+       ============================================================================ */
+    function setHabitValue(habitId, val) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || {};
+      if (val === null) {
+        delete dayLog.habits[habitId];
+      } else {
+        dayLog.habits[habitId] = { ...prev, value: val };
+      }
+      saveState();
+      renderHabitsDashboard();
+      renderSleepBanner();
+    }
+
+    function toggleCheckmarkValue(habitId, target) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const cur = dayLog.habits[habitId]?.value;
+      setHabitValue(habitId, cur === target ? null : target);
+    }
+
+    function setDurationHours(habitId, rawVal) {
+      const num = parseFloat(rawVal);
+      if (isNaN(num) || num < 0) return;
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || {};
+      const prevObj = typeof prev.value === 'object' ? prev.value : {};
+      dayLog.habits[habitId] = {
+        ...prev,
+        value: { ...prevObj, hours: Math.round(num * 10) / 10 }
+      };
+      saveState();
+      renderHabitsDashboard();
+      renderSleepBanner();
+    }
+
+    function stepCounter(habitId, delta) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || { value: 0, timestamps: [], note: '' };
+      const nextCount = Math.max(0, Number(prev.value || 0) + delta);
+      const ts = Array.isArray(prev.timestamps) ? [...prev.timestamps] : [];
+      if (delta > 0) {
+        ts.push(new Date().toTimeString().slice(0, 5));
+      } else if (delta < 0 && ts.length > 0) {
+        ts.pop();
+      }
+      dayLog.habits[habitId] = { ...prev, value: nextCount, timestamps: ts };
+      saveState();
+      renderHabitsDashboard();
+    }
+
+    function setCounterDirect(habitId, rawVal) {
+      const nextCount = Math.max(0, parseInt(rawVal, 10) || 0);
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || { value: 0, timestamps: [], note: '' };
+      dayLog.habits[habitId] = { ...prev, value: nextCount };
+      saveState();
+      renderHabitsDashboard();
+    }
+
+    function toggleScaleOption(habitId, opt) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const cur = dayLog.habits[habitId]?.value;
+      setHabitValue(habitId, cur === opt ? null : opt);
+    }
+
+    function toggleChipOption(habitId, tag) {
+      const habit = state.habits.find(h => h.id === habitId);
+      if (!habit) return;
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || { value: [], note: '' };
+      let arr = Array.isArray(prev.value) ? [...prev.value] : (prev.value ? [prev.value] : []);
+      if (habit.multiSelect === false) {
+        arr = arr.includes(tag) ? [] : [tag];
+      } else {
+        if (arr.includes(tag)) arr = arr.filter(t => t !== tag);
+        else arr.push(tag);
+      }
+      dayLog.habits[habitId] = { ...prev, value: arr };
+      saveState();
+      renderHabitsDashboard();
+    }
+
+    function saveTextHabit(habitId, textVal) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || {};
+      dayLog.habits[habitId] = { ...prev, value: textVal };
+      saveState();
+    }
+
+    function toggleNoteDrawer(habitId) {
+      if (openNoteHabitIds.has(habitId)) openNoteHabitIds.delete(habitId);
+      else openNoteHabitIds.add(habitId);
+      renderHabitsDashboard();
+    }
+
+    function saveHabitNote(habitId, noteText) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      const prev = dayLog.habits[habitId] || { value: null };
+      dayLog.habits[habitId] = { ...prev, note: noteText };
+      saveState();
+    }
+
+    /* ============================================================================
+       7. DAILY SMART SUGGESTION ("TODAY'S SPARK") WITH BUILT-IN TIMER / PACER
+       ============================================================================ */
+    function renderDailySpark() {
+      const el = document.getElementById('sparkSection');
+      const spark = SPARK_LIBRARY[state.sparkIndex % SPARK_LIBRARY.length];
+      const alreadyAdded = state.habits.some(h => h.title.toLowerCase() === spark.title.toLowerCase());
+
+      if (!sparkSecondsRemaining && !sparkRunning) {
+        sparkSecondsRemaining = spark.durationSec;
+      }
+
+      const mins = Math.floor(sparkSecondsRemaining / 60);
+      const secs = String(sparkSecondsRemaining % 60).padStart(2, '0');
+
+      el.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-800 text-white dark:bg-indigo-500">Today's Spark</span>
+              <span class="text-xs font-medium text-emerald-900/70 dark:text-slate-300">${escapeHtml(spark.category)}</span>
+            </div>
+            <h2 class="font-serif text-base sm:text-lg font-semibold text-stone-900 dark:text-slate-100 mt-1.5">${escapeHtml(spark.title)}</h2>
+            <p class="text-xs text-stone-600 dark:text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(spark.summary)}</p>
+          </div>
+          <button onclick="swapDailySpark()" title="Swap suggestion" class="p-2 rounded-xl border border-emerald-200 dark:border-slate-600 bg-white/80 dark:bg-slate-700 text-stone-600 dark:text-slate-200 hover:bg-white transition shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mt-3">
+          <button onclick="toggleSparkGuide()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 border border-emerald-300/80 dark:border-slate-600 text-emerald-900 dark:text-slate-100 hover:bg-emerald-50 transition">
+            ${state.sparkExpanded ? 'Hide Mini-Guide' : `Open ${spark.durationSec}s Mini-Guide & Timer`}
+          </button>
+          ${alreadyAdded ? `
+            <span class="text-xs font-medium text-emerald-800 dark:text-emerald-400 px-2 py-1">✓ In your habits</span>
+          ` : `
+            <button onclick="promoteSparkToHabit()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white transition">
+              + Add to My Habits
+            </button>
+          `}
+        </div>
+
+        ${state.sparkExpanded ? `
+          <div class="mt-3.5 pt-3.5 border-t border-emerald-200/70 dark:border-slate-700 space-y-3">
+            <ol class="space-y-1.5 text-xs text-stone-700 dark:text-slate-200 list-decimal list-inside">
+              ${spark.steps.map(st => `<li class="leading-relaxed">${escapeHtml(st)}</li>`).join('')}
+            </ol>
+
+            <!-- Interactive Built-in Timer / Visual Breathing Pacer -->
+            <div class="bg-white/90 dark:bg-slate-900/80 border border-emerald-200/70 dark:border-slate-700 rounded-xl p-3 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div id="sparkPacerCircle" class="breathe-circle w-11 h-11 rounded-full bg-emerald-100 dark:bg-indigo-900 border-2 border-emerald-600 dark:border-indigo-400 flex items-center justify-center text-xs font-bold text-emerald-950 dark:text-indigo-100">
+                  ${mins}:${secs}
+                </div>
+                <div>
+                  <p id="sparkPhaseLabel" class="text-xs font-semibold text-stone-800 dark:text-slate-100">
+                    ${spark.mode.includes('breath') ? 'Ready — Guided Breath Pacer' : 'Ready — Guided Micro-Timer'}
+                  </p>
+                  <p class="text-[11px] text-stone-500 dark:text-slate-400">${spark.durationSec} seconds total</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="toggleSparkTimer()" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${sparkRunning ? 'bg-amber-600 text-white' : 'bg-emerald-800 text-white'}">
+                  ${sparkRunning ? 'Pause' : 'Start'}
+                </button>
+                <button onclick="resetSparkTimer()" class="px-2.5 py-1.5 rounded-xl text-xs font-medium text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800">
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function swapDailySpark() {
+      stopSparkTimerOnly();
+      state.sparkIndex = (state.sparkIndex + 1) % SPARK_LIBRARY.length;
+      sparkSecondsRemaining = SPARK_LIBRARY[state.sparkIndex].durationSec;
+      saveState();
+      renderDailySpark();
+    }
+
+    function toggleSparkGuide() {
+      state.sparkExpanded = !state.sparkExpanded;
+      if (!state.sparkExpanded) stopSparkTimerOnly();
+      sparkSecondsRemaining = SPARK_LIBRARY[state.sparkIndex % SPARK_LIBRARY.length].durationSec;
+      saveState();
+      renderDailySpark();
+    }
+
+    function stopSparkTimerOnly() {
+      if (sparkTimerInterval) clearInterval(sparkTimerInterval);
+      sparkTimerInterval = null;
+      sparkRunning = false;
+    }
+
+    function resetSparkTimer() {
+      stopSparkTimerOnly();
+      sparkSecondsRemaining = SPARK_LIBRARY[state.sparkIndex % SPARK_LIBRARY.length].durationSec;
+      renderDailySpark();
+    }
+
+    function toggleSparkTimer() {
+      const spark = SPARK_LIBRARY[state.sparkIndex % SPARK_LIBRARY.length];
+      if (sparkRunning) {
+        stopSparkTimerOnly();
+        renderDailySpark();
+        return;
+      }
+      if (sparkSecondsRemaining <= 0) sparkSecondsRemaining = spark.durationSec;
+      sparkRunning = true;
+      renderDailySpark();
+
+      let elapsedTicks = 0;
+      sparkTimerInterval = setInterval(() => {
+        sparkSecondsRemaining--;
+        elapsedTicks++;
+
+        const circle = document.getElementById('sparkPacerCircle');
+        const phaseLbl = document.getElementById('sparkPhaseLabel');
+        if (circle) {
+          const m = Math.floor(Math.max(0, sparkSecondsRemaining) / 60);
+          const s = String(Math.max(0, sparkSecondsRemaining) % 60).padStart(2, '0');
+          circle.textContent = `${m}:${s}`;
+
+          if (spark.mode === 'box_breath') {
+            const phase = Math.floor((elapsedTicks % 16) / 4); // 0,1,2,3
+            const labels = ['Inhale slowly (4s)...', 'Hold gently (4s)...', 'Exhale smoothly (4s)...', 'Rest empty (4s)...'];
+            const scales = ['scale(1.18)', 'scale(1.18)', 'scale(0.86)', 'scale(0.86)'];
+            if (phaseLbl) phaseLbl.textContent = labels[phase];
+            circle.style.transform = scales[phase];
+          } else if (spark.mode === 'sigh_breath') {
+            const pos = elapsedTicks % 11;
+            if (pos < 3) {
+              if (phaseLbl) phaseLbl.textContent = 'Deep nasal inhale...';
+              circle.style.transform = 'scale(1.1)';
+            } else if (pos < 5) {
+              if (phaseLbl) phaseLbl.textContent = 'Second quick top-up sniff!';
+              circle.style.transform = 'scale(1.22)';
+            } else {
+              if (phaseLbl) phaseLbl.textContent = 'Long slow mouth exhale...';
+              circle.style.transform = 'scale(0.85)';
+            }
+          } else if (phaseLbl) {
+            phaseLbl.textContent = 'In progress — breathe naturally...';
+          }
+        }
+
+        if (sparkSecondsRemaining <= 0) {
+          stopSparkTimerOnly();
+          sparkSecondsRemaining = spark.durationSec;
+          renderDailySpark();
+          showToast(`Completed "${spark.title}"!`);
+        }
+      }, 1000);
+    }
+
+    function promoteSparkToHabit() {
+      const spark = SPARK_LIBRARY[state.sparkIndex % SPARK_LIBRARY.length];
+      if (state.habits.some(h => h.title.toLowerCase() === spark.title.toLowerCase())) {
+        showToast('Already in your habit list.');
+        return;
+      }
+      state.habits.push({
+        id: 'h_' + Date.now(),
+        title: spark.title,
+        timeOfDay: spark.timeOfDay || 'Anytime',
+        type: 'checkmark',
+        schedule: { type: 'daily' }
+      });
+      saveState();
+      renderAll();
+      showToast(`Added "${spark.title}" to your daily habits!`);
+    }
+
+    /* ============================================================================
+       6. LOW-FRICTION FOOD & PAIN LOGGING
+       ============================================================================ */
+    function renderFoodAndPainSection() {
+      const dayLog = ensureDayLog(state.selectedDate);
+
+      // Meal Slot Tabs
+      const slots = ['Breakfast', 'Lunch', 'Dinner', 'Snack/Drink'];
+      document.getElementById('mealSlotTabs').innerHTML = slots.map(sl => `
+        <button onclick="selectMealSlot('${sl}')" class="py-1.5 px-2 rounded-lg transition text-center truncate ${currentMealSlot === sl ? 'bg-white dark:bg-slate-800 text-stone-900 dark:text-white font-semibold shadow-2xs' : 'text-stone-500 dark:text-slate-400 hover:text-stone-800'}">
+          ${sl === 'Snack/Drink' ? 'Snack' : sl}
+        </button>
+      `).join('');
+
+      // Food Trigger Chips
+      document.getElementById('foodTriggerChips').innerHTML = FOOD_TRIGGERS.map(tr => {
+        const active = selectedFoodTriggers.has(tr);
+        return `
+          <button onclick="toggleFoodTrigger('${tr}')" class="px-2 py-0.5 rounded-full text-[11px] font-medium border transition ${active ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-700' : 'bg-stone-50 dark:bg-slate-900 border-stone-200 dark:border-slate-700 text-stone-500 dark:text-slate-400 hover:bg-stone-100'}">
+            ${tr}
+          </button>
+        `;
+      }).join('');
+
+      // 1-Tap Usuals
+      document.getElementById('foodUsualsChips').innerHTML = (state.usualMeals || []).slice(0, 5).map((u, idx) => `
+        <button onclick="quickLogUsualMeal(${idx})" class="text-left px-2.5 py-1 rounded-lg text-[11px] bg-stone-100 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-700 text-stone-700 dark:text-slate-300 border border-stone-200/70 dark:border-slate-700 transition truncate max-w-full">
+          + ${escapeHtml(u.text)}
+        </button>
+      `).join('');
+
+      // Food Count & Entries
+      const foods = dayLog.foods || [];
+      document.getElementById('foodCountBadge').textContent = `${foods.length} ${foods.length === 1 ? 'entry' : 'entries'}`;
+
+      document.getElementById('foodEntriesList').innerHTML = foods.length === 0
+        ? `<p class="text-xs text-stone-400 dark:text-slate-500 italic py-1">No meals logged for this date yet.</p>`
+        : foods.map(f => `
+            <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-slate-900/60 border border-stone-200/70 dark:border-slate-700/70">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-slate-700 text-stone-700 dark:text-slate-200">${escapeHtml(f.slot)}</span>
+                  <span class="text-[11px] text-stone-400">${escapeHtml(f.time || '')}</span>
+                  ${(f.tags || []).map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">${escapeHtml(t)}</span>`).join('')}
+                </div>
+                <p class="text-xs sm:text-sm text-stone-800 dark:text-slate-100 mt-1">${escapeHtml(f.text)}</p>
+              </div>
+              <button onclick="deleteFoodEntry('${f.id}')" title="Delete meal" class="p-1 text-stone-400 hover:text-rose-600 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          `).join('');
+
+      // Pain Location Chips
+      document.getElementById('painLocationChips').innerHTML = PAIN_LOCATIONS.map(loc => {
+        const active = selectedPainLocation === loc;
+        return `
+          <button onclick="selectPainLocation('${loc}')" class="px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active ? 'bg-rose-600 text-white border-rose-600 shadow-2xs' : 'bg-stone-50 dark:bg-slate-900 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:bg-stone-100'}">
+            ${escapeHtml(loc)}
+          </button>
+        `;
+      }).join('');
+      document.getElementById('customPainTypeInput').classList.toggle('hidden', selectedPainLocation !== 'Custom...');
+
+      // Pain Episodes List
+      const pains = dayLog.pains || [];
+      document.getElementById('painEntriesList').innerHTML = pains.length === 0
+        ? `<p class="text-xs text-emerald-700 dark:text-emerald-400 font-medium py-1">✓ Pain-free day so far (0 episodes logged)</p>`
+        : pains.map(p => {
+            const sevCls = p.severity >= 6
+              ? 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-300'
+              : p.severity >= 4
+                ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                : 'bg-yellow-100 text-yellow-900 dark:bg-yellow-950 dark:text-yellow-200';
+            return `
+              <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-rose-50/40 dark:bg-slate-900/70 border border-rose-200/70 dark:border-slate-700">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-semibold text-stone-900 dark:text-slate-100">${escapeHtml(p.location)}</span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${sevCls}">${p.severity}/10</span>
+                    <span class="text-[11px] text-stone-400">${escapeHtml(p.time || '')}</span>
+                  </div>
+                  ${p.note ? `<p class="text-xs text-stone-600 dark:text-slate-300 mt-1">${escapeHtml(p.note)}</p>` : ''}
+                </div>
+                <button onclick="deletePainEntry('${p.id}')" title="Delete symptom" class="p-1 text-stone-400 hover:text-rose-600 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+              </div>
+            `;
+          }).join('');
+    }
+
+    function selectMealSlot(slot) {
+      currentMealSlot = slot;
+      renderFoodAndPainSection();
+    }
+
+    function toggleFoodTrigger(tr) {
+      if (selectedFoodTriggers.has(tr)) selectedFoodTriggers.delete(tr);
+      else selectedFoodTriggers.add(tr);
+      renderFoodAndPainSection();
+    }
+
+    function addFoodEntry() {
+      const inp = document.getElementById('foodTextInput');
+      const text = (inp.value || '').trim();
+      if (!text) {
+        showToast('Enter what you ate or drank first.', 'warn');
+        return;
+      }
+      const tags = Array.from(selectedFoodTriggers);
+      const dayLog = ensureDayLog(state.selectedDate);
+      const nowTime = new Date().toTimeString().slice(0, 5);
+      dayLog.foods.push({
+        id: 'f_' + Date.now(),
+        slot: currentMealSlot,
+        text,
+        tags,
+        time: nowTime
+      });
+
+      // Save to 1-Tap Usuals if not already there
+      state.usualMeals = state.usualMeals || [];
+      if (!state.usualMeals.some(u => u.text.toLowerCase() === text.toLowerCase())) {
+        state.usualMeals.unshift({ slot: currentMealSlot, text, tags });
+        state.usualMeals = state.usualMeals.slice(0, 6);
+      }
+
+      inp.value = '';
+      selectedFoodTriggers.clear();
+      saveState();
+      renderFoodAndPainSection();
+      showToast(`Logged ${currentMealSlot}: ${text}`);
+    }
+
+    function quickLogUsualMeal(idx) {
+      const usual = state.usualMeals?.[idx];
+      if (!usual) return;
+      const dayLog = ensureDayLog(state.selectedDate);
+      dayLog.foods.push({
+        id: 'f_' + Date.now(),
+        slot: usual.slot || currentMealSlot,
+        text: usual.text,
+        tags: [...(usual.tags || [])],
+        time: new Date().toTimeString().slice(0, 5)
+      });
+      saveState();
+      renderFoodAndPainSection();
+      showToast(`Logged ${usual.text}`);
+    }
+
+    function deleteFoodEntry(id) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      dayLog.foods = dayLog.foods.filter(f => f.id !== id);
+      saveState();
+      renderFoodAndPainSection();
+    }
+
+    function selectPainLocation(loc) {
+      selectedPainLocation = loc;
+      renderFoodAndPainSection();
+    }
+
+    function updatePainSliderBadge(val) {
+      const v = Number(val);
+      const badge = document.getElementById('painSeverityBadge');
+      let label = 'Mild';
+      let cls = 'bg-yellow-100 text-yellow-900';
+      if (v >= 7) { label = 'Severe'; cls = 'bg-rose-100 text-rose-900'; }
+      else if (v >= 4) { label = 'Moderate'; cls = 'bg-amber-100 text-amber-900'; }
+      badge.className = `text-xs font-bold px-2.5 py-0.5 rounded-full ${cls}`;
+      badge.textContent = `${v} / 10 — ${label}`;
+    }
+
+    function addPainEntry() {
+      let loc = selectedPainLocation;
+      if (loc === 'Custom...') {
+        loc = (document.getElementById('customPainTypeInput').value || '').trim();
+        if (!loc) {
+          showToast('Type a custom symptom location first.', 'warn');
+          return;
+        }
+      }
+      const severity = Number(document.getElementById('painSeveritySlider').value || 4);
+      const time = document.getElementById('painTimeInput').value || new Date().toTimeString().slice(0, 5);
+      const noteInp = document.getElementById('painNoteInput');
+      const note = (noteInp.value || '').trim();
+
+      const dayLog = ensureDayLog(state.selectedDate);
+      dayLog.pains.push({
+        id: 'p_' + Date.now(),
+        location: loc,
+        severity,
+        time,
+        note
+      });
+      noteInp.value = '';
+      saveState();
+      renderFoodAndPainSection();
+      showToast(`Recorded ${loc} (${severity}/10)`);
+    }
+
+    function deletePainEntry(id) {
+      const dayLog = ensureDayLog(state.selectedDate);
+      dayLog.pains = dayLog.pains.filter(p => p.id !== id);
+      saveState();
+      renderFoodAndPainSection();
+    }
+
+    /* ============================================================================
+       MODAL HELPERS
+       ============================================================================ */
+    function openModalWithHtml(html) {
+      const backdrop = document.getElementById('modalBackdrop');
+      const box = document.getElementById('modalBox');
+      box.innerHTML = html;
+      backdrop.classList.remove('hidden');
+      backdrop.onclick = (e) => {
+        if (e.target === backdrop) closeModal();
+      };
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.add('hidden');
+      document.getElementById('modalBox').innerHTML = '';
+    }
+
+    /* ============================================================================
+       5. COLOR-CODED MONTHLY HABIT CALENDAR MODAL (+ PAIN OVERLAY & DIRECT EDIT)
+       ============================================================================ */
+    let calModalState = {
+      habitId: null,
+      isPainCalendar: false,
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(), // 0..11
+      overlayPainDots: true,
+      editingDateStr: null,
+      journalSearch: ''
+    };
+
+    function openHabitCalendarModal(habitId) {
+      const dt = parseDateStr(state.selectedDate);
+      calModalState = {
+        habitId,
+        isPainCalendar: false,
+        year: dt.getFullYear(),
+        month: dt.getMonth(),
+        overlayPainDots: habitId !== 'h_pee',
+        editingDateStr: state.selectedDate,
+        journalSearch: ''
+      };
+      renderCalendarModalContent();
+    }
+
+    function openPainCalendarModal() {
+      const dt = parseDateStr(state.selectedDate);
+      calModalState = {
+        habitId: null,
+        isPainCalendar: true,
+        year: dt.getFullYear(),
+        month: dt.getMonth(),
+        overlayPainDots: false,
+        editingDateStr: state.selectedDate,
+        journalSearch: ''
+      };
+      renderCalendarModalContent();
+    }
+
+    function shiftCalendarMonth(delta) {
+      let m = calModalState.month + delta;
+      let y = calModalState.year;
+      if (m < 0) { m = 11; y--; }
+      if (m > 11) { m = 0; y++; }
+      calModalState.month = m;
+      calModalState.year = y;
+      calModalState.editingDateStr = null;
+      renderCalendarModalContent();
+    }
+
+    function toggleCalPainOverlay() {
+      calModalState.overlayPainDots = !calModalState.overlayPainDots;
+      renderCalendarModalContent();
+    }
+
+    function selectCalendarEditDate(dStr) {
+      calModalState.editingDateStr = dStr;
+      renderCalendarModalContent();
+    }
+
+    function renderCalendarModalContent() {
+      const { year, month, isPainCalendar, habitId, overlayPainDots, editingDateStr } = calModalState;
+      const monthLabel = new Date(year, month, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+      const firstDay = new Date(year, month, 1);
+      const startWeekday = (firstDay.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      if (isPainCalendar) {
+        renderDedicatedPainCalendarModal(monthLabel, startWeekday, daysInMonth);
+        return;
+      }
+
+      const habit = state.habits.find(h => h.id === habitId);
+      if (!habit) return;
+
+      // Gather month stats & cell visuals
+      let activeScheduledDays = 0;
+      let metOrPartialScore = 0;
+      let numericSum = 0;
+      let numericDays = 0;
+      const chipCounts = {};
+      const journalEntries = [];
+
+      let cellsHtml = '';
+      for (let pad = 0; pad < startWeekday; pad++) {
+        cellsHtml += `<div class="h-14 sm:h-16 rounded-xl bg-stone-50/40 dark:bg-slate-900/20"></div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isFuture = dStr > TODAY_STR;
+        const dayLog = state.logs[dStr];
+        const entry = dayLog?.habits?.[habit.id];
+        const val = entry?.value;
+        const sched = getHabitScheduleStatus(habit, dStr);
+        const pains = dayLog?.pains || [];
+        const maxPain = pains.reduce((mx, p) => Math.max(mx, p.severity || 0), 0);
+
+        let cellBg = 'bg-stone-100/70 dark:bg-slate-900/60 text-stone-700 dark:text-slate-300 border-stone-200/70 dark:border-slate-700';
+        let subBadge = '';
+
+        if (sched.isPause && !val) {
+          cellBg = 'striped-pause text-stone-500 dark:text-slate-400 border-stone-300/70 dark:border-slate-600';
+          subBadge = `<span class="text-[9px] font-medium opacity-80">Pause</span>`;
+        } else if (habit.type === 'checkmark') {
+          if (!isFuture && !sched.isPause) activeScheduledDays++;
+          if (val === 'done') {
+            cellBg = 'bg-emerald-700 text-white border-emerald-800';
+            subBadge = `<span class="text-[10px] font-bold">✓</span>`;
+            if (!isFuture && !sched.isPause) metOrPartialScore += 1;
+          } else if (val === 'late') {
+            cellBg = 'bg-amber-500 text-white border-amber-600';
+            subBadge = `<span class="text-[9px] font-semibold">Late</span>`;
+            if (!isFuture && !sched.isPause) metOrPartialScore += 0.65;
+          } else if (val === 'missed') {
+            cellBg = 'bg-rose-600 text-white border-rose-700';
+            subBadge = `<span class="text-[9px] font-semibold">Miss</span>`;
+          }
+        } else if (habit.type === 'duration') {
+          const hrs = val?.hours;
+          if (typeof hrs === 'number' && hrs > 0) {
+            numericSum += hrs;
+            numericDays++;
+            if (!isFuture) activeScheduledDays++;
+            if (hrs >= (habit.targetHours || 7.5)) {
+              cellBg = 'bg-emerald-700 text-white border-emerald-800';
+              if (!isFuture) metOrPartialScore += 1;
+            } else if (hrs >= (habit.warnHours || 6.0)) {
+              cellBg = 'bg-amber-500 text-white border-amber-600';
+              if (!isFuture) metOrPartialScore += 0.6;
+            } else {
+              cellBg = 'bg-rose-600 text-white border-rose-700';
+            }
+            subBadge = `<span class="text-[10px] font-bold">${hrs.toFixed(1)}h</span>`;
+          }
+        } else if (habit.type === 'counter') {
+          const cnt = Number(val || 0);
+          if (habit.counterMode === 'observation') {
+            if (cnt > 0) {
+              numericSum += cnt;
+              numericDays++;
+              const shade = cnt >= 8
+                ? 'bg-blue-700 text-white border-blue-800'
+                : cnt >= 5
+                  ? 'bg-blue-500 text-white border-blue-600'
+                  : 'bg-blue-100 text-blue-900 border-blue-300 dark:bg-blue-950 dark:text-blue-200';
+              cellBg = shade;
+              subBadge = `<span class="text-xs font-extrabold">${cnt}</span>`;
+            }
+          } else {
+            const tgt = habit.targetCount || 1;
+            if (!isFuture && !sched.isPause) activeScheduledDays++;
+            if (cnt >= tgt) {
+              cellBg = 'bg-emerald-700 text-white border-emerald-800';
+              if (!isFuture) metOrPartialScore += 1;
+              subBadge = `<span class="text-[10px] font-bold">${cnt}/${tgt}</span>`;
+            } else if (cnt > 0) {
+              cellBg = 'bg-amber-500 text-white border-amber-600';
+              if (!isFuture) metOrPartialScore += 0.5;
+              subBadge = `<span class="text-[10px] font-bold">${cnt}/${tgt}</span>`;
+            }
+          }
+        } else if (habit.type === 'scale' && val) {
+          const opts = habit.options || ['Good', 'Medium-Good', 'Medium', 'Medium-Bad', 'Bad'];
+          const idx = Math.max(0, opts.indexOf(val));
+          const colorIdx = opts.length <= 1 ? 0 : Math.min(4, Math.round((idx / (opts.length - 1)) * 4));
+          const palette = [
+            'bg-emerald-700 text-white border-emerald-800',
+            'bg-emerald-400 text-emerald-950 border-emerald-500',
+            'bg-amber-300 text-amber-950 border-amber-400',
+            'bg-orange-500 text-white border-orange-600',
+            'bg-rose-600 text-white border-rose-700'
+          ];
+          cellBg = palette[colorIdx];
+          subBadge = `<span class="text-[9px] font-semibold truncate max-w-full px-0.5">${escapeHtml(val.replace('Medium-', 'M-'))}</span>`;
+          numericDays++;
+        } else if (habit.type === 'chips') {
+          const arr = Array.isArray(val) ? val : (val ? [val] : []);
+          if (arr.length > 0) {
+            arr.forEach(t => { chipCounts[t] = (chipCounts[t] || 0) + 1; });
+            cellBg = 'bg-white dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-900 dark:text-slate-100';
+            subBadge = `
+              <div class="flex items-center justify-center gap-0.5 flex-wrap">
+                ${arr.slice(0, 4).map((t, i) => `<span class="w-2.5 h-2.5 rounded-full" title="${escapeHtml(t)}" style="background:${getMoodColorObj(t, i).dot}"></span>`).join('')}
+              </div>
+            `;
+          }
+        } else if (habit.type === 'text') {
+          if (val && String(val).trim()) {
+            journalEntries.push({ date: dStr, text: String(val).trim() });
+            cellBg = 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700';
+            subBadge = `<span class="text-[10px] font-semibold">✎ Note</span>`;
+          }
+        }
+
+        const isSelectedEdit = editingDateStr === dStr;
+        const painDotHtml = (overlayPainDots && maxPain > 0)
+          ? `<span title="Max Pain ${maxPain}/10" class="absolute top-1 right-1 w-2.5 h-2.5 rounded-full ${maxPain >= 6 ? 'bg-rose-500 ring-2 ring-white' : 'bg-amber-400 ring-2 ring-white'}"></span>`
+          : '';
+
+        cellsHtml += `
+          <button onclick="selectCalendarEditDate('${dStr}')"
+            class="relative h-14 sm:h-16 rounded-xl border p-1.5 flex flex-col items-start justify-between transition hover:scale-[1.02] ${cellBg} ${isSelectedEdit ? 'ring-2 ring-offset-2 ring-stone-900 dark:ring-white' : ''}">
+            <span class="text-[11px] font-bold leading-none">${day}</span>
+            ${painDotHtml}
+            <div class="w-full flex items-center justify-center">${subBadge}</div>
+          </button>
+        `;
+      }
+
+      // Compute Top Summary Metric
+      let summaryStatHtml = '';
+      if (habit.type === 'duration') {
+        const avg = numericDays > 0 ? (numericSum / numericDays).toFixed(1) : '—';
+        summaryStatHtml = `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">Monthly Avg: ${avg} hrs (${numericDays} nights)</span>`;
+      } else if (habit.type === 'counter' && habit.counterMode === 'observation') {
+        const avg = numericDays > 0 ? (numericSum / numericDays).toFixed(1) : '—';
+        summaryStatHtml = `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-300">Avg: ${avg} / day · Total: ${numericSum}</span>`;
+      } else if (habit.type === 'checkmark' || (habit.type === 'counter' && habit.counterMode !== 'observation')) {
+        const pct = activeScheduledDays > 0 ? Math.round((metOrPartialScore / activeScheduledDays) * 100) : 100;
+        summaryStatHtml = `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">Active-Day Consistency: ${pct}%</span>`;
+      }
+
+      // Extra Footer Breakdown for Mood Chips or Searchable Text Journal
+      let extraAnalysisHtml = '';
+      if (habit.type === 'chips') {
+        const sortedChips = Object.entries(chipCounts).sort((a, b) => b[1] - a[1]);
+        extraAnalysisHtml = `
+          <div class="mt-4 p-3 rounded-xl bg-stone-50 dark:bg-slate-900/60 border border-stone-200/80 dark:border-slate-700">
+            <p class="text-xs font-semibold text-stone-700 dark:text-slate-200 mb-2">Monthly Emotion Breakdown</p>
+            ${sortedChips.length === 0 ? `<p class="text-xs text-stone-400">No mood tags logged in this month.</p>` : `
+              <div class="flex flex-wrap gap-2">
+                ${sortedChips.map(([tag, cnt], i) => `
+                  <span class="px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 ${getMoodColorObj(tag, i).chip}">
+                    <span class="w-2 h-2 rounded-full" style="background:${getMoodColorObj(tag, i).dot}"></span>
+                    <span>${escapeHtml(tag)}: <strong>${cnt}d</strong></span>
+                  </span>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (habit.type === 'text') {
+        // Gather ALL past answers across all dates for searchable journal
+        const q = (calModalState.journalSearch || '').toLowerCase();
+        const allEntries = Object.keys(state.logs)
+          .sort((a, b) => b.localeCompare(a))
+          .map(d => ({ date: d, text: state.logs[d]?.habits?.[habit.id]?.value }))
+          .filter(it => it.text && String(it.text).trim() && (!q || String(it.text).toLowerCase().includes(q) || it.date.includes(q)));
+
+        extraAnalysisHtml = `
+          <div class="mt-4 p-3.5 rounded-xl bg-stone-50 dark:bg-slate-900/60 border border-stone-200/80 dark:border-slate-700 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-stone-800 dark:text-slate-100">Searchable Journal Feed (${allEntries.length} entries)</p>
+              <input type="text" placeholder="Search keyword across all months..." value="${escapeHtml(calModalState.journalSearch)}"
+                oninput="calModalState.journalSearch = this.value; renderCalendarModalContent();"
+                class="px-2.5 py-1 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+            </div>
+            <div class="max-h-44 overflow-y-auto space-y-2 pr-1">
+              ${allEntries.length === 0 ? `<p class="text-xs text-stone-400 italic">No matching text answers found.</p>` : allEntries.map(item => `
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-stone-200/70 dark:border-slate-700">
+                  <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-400">${item.date}</span>
+                  <p class="text-xs text-stone-700 dark:text-slate-200 mt-0.5">${escapeHtml(item.text)}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // Direct Selected Date Editor Box inside Calendar Modal
+      let dateEditorHtml = '';
+      if (editingDateStr) {
+        const editLog = ensureDayLog(editingDateStr);
+        const editEntry = editLog.habits[habit.id] || {};
+        const editPains = editLog.pains || [];
+        dateEditorHtml = `
+          <div class="mt-4 p-3.5 rounded-xl bg-emerald-50/60 dark:bg-slate-900/80 border border-emerald-200/80 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-stone-800 dark:text-slate-100">Inspect / Edit ${editingDateStr}</span>
+              <button onclick="jumpCalendarToMainDashboard('${editingDateStr}')" class="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline">
+                Open full day on dashboard →
+              </button>
+            </div>
+            ${renderQuickModalValueEditor(habit, editingDateStr, editEntry)}
+            <input type="text" placeholder="Note for ${editingDateStr}..." value="${escapeHtml(editEntry.note || '')}"
+              onchange="updateDateNoteFromModal('${habit.id}', '${editingDateStr}', this.value)"
+              class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+            ${editPains.length > 0 ? `
+              <p class="text-[11px] text-rose-700 dark:text-rose-300 font-medium">
+                Pain logged on this day: ${editPains.map(p => `${escapeHtml(p.location)} (${p.severity}/10)`).join(', ')}
+              </p>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      const modalHtml = `
+        <div class="space-y-4">
+          <!-- Top Modal Title & Close -->
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="font-serif text-lg sm:text-xl font-semibold text-stone-900 dark:text-slate-100">${escapeHtml(habit.title)}</h3>
+              <div class="flex flex-wrap items-center gap-2 mt-1">
+                ${summaryStatHtml}
+              </div>
+            </div>
+            <button onclick="closeModal()" class="p-2 rounded-xl text-stone-400 hover:text-stone-700 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-slate-700">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <!-- Month Navigation & Pain Overlay Toggle -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100/80 dark:bg-slate-900/70 p-2 rounded-xl">
+            <div class="flex items-center gap-1">
+              <button onclick="shiftCalendarMonth(-1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              </button>
+              <span class="text-xs sm:text-sm font-bold px-2 text-stone-800 dark:text-slate-100">${monthLabel}</span>
+              <button onclick="shiftCalendarMonth(1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+              </button>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-slate-300 cursor-pointer pr-2">
+              <input type="checkbox" ${overlayPainDots ? 'checked' : ''} onchange="toggleCalPainOverlay()" class="rounded accent-rose-600" />
+              <span>Overlay Pain Dots</span>
+            </label>
+          </div>
+
+          <!-- Weekday Headers -->
+          <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-stone-400">
+            <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+          </div>
+
+          <!-- Calendar Grid -->
+          <div class="grid grid-cols-7 gap-1.5">
+            ${cellsHtml}
+          </div>
+
+          <!-- Color Legend -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-stone-500 dark:text-slate-400 pt-1">
+            ${habit.type === 'counter' && habit.counterMode === 'observation' ? `
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-100 border border-blue-300"></span> 1–4x</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-500"></span> 5–7x</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-700"></span> 8+x (Neutral tally)</span>
+            ` : `
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-700"></span> Target Met / High</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-500"></span> Partial / Late</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-600"></span> Missed / Low</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded striped-pause border border-stone-400"></span> Scheduled Pause (Neutral)</span>
+            `}
+            ${overlayPainDots ? `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Pain Episode</span>` : ''}
+          </div>
+
+          ${dateEditorHtml}
+          ${extraAnalysisHtml}
+        </div>
+      `;
+
+      openModalWithHtml(modalHtml);
+    }
+
+    function renderQuickModalValueEditor(habit, dateStr, entry) {
+      const val = entry?.value;
+      if (habit.type === 'checkmark') {
+        return `
+          <div class="flex flex-wrap gap-1.5">
+            ${['done', 'late', 'missed'].map(st => `
+              <button onclick="setModalDateHabitVal('${habit.id}', '${dateStr}', '${st}')" class="px-2.5 py-1 rounded-lg text-xs font-medium ${val === st ? 'bg-stone-900 text-white dark:bg-emerald-600' : 'bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700'}">
+                ${st === 'done' ? 'Done / On time' : st === 'late' ? 'Partial / Late' : 'Missed'}
+              </button>
+            `).join('')}
+            <button onclick="setModalDateHabitVal('${habit.id}', '${dateStr}', null)" class="px-2 py-1 rounded-lg text-xs text-stone-500 hover:underline">Clear</button>
+          </div>
+        `;
+      }
+      if (habit.type === 'counter') {
+        return `
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-stone-600 dark:text-slate-300">Count:</span>
+            <input type="number" min="0" value="${Number(val || 0)}" onchange="setModalDateHabitVal('${habit.id}', '${dateStr}', Number(this.value))" class="w-20 px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 font-bold" />
+          </div>
+        `;
+      }
+      if (habit.type === 'duration') {
+        const hrs = val?.hours ?? '';
+        return `
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-stone-600 dark:text-slate-300">Hours:</span>
+            <input type="number" step="0.1" min="0" max="24" value="${hrs}" onchange="setModalDateDuration('${habit.id}', '${dateStr}', this.value)" class="w-20 px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 font-bold" />
+          </div>
+        `;
+      }
+      if (habit.type === 'scale') {
+        return `
+          <div class="flex flex-wrap gap-1">
+            ${(habit.options || []).map(opt => `
+              <button onclick="setModalDateHabitVal('${habit.id}', '${dateStr}', '${escapeHtml(opt)}')" class="px-2 py-1 rounded-lg text-xs ${val === opt ? 'bg-emerald-700 text-white font-semibold' : 'bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700'}">${escapeHtml(opt)}</button>
+            `).join('')}
+          </div>
+        `;
+      }
+      if (habit.type === 'text') {
+        return `
+          <textarea rows="2" onchange="setModalDateHabitVal('${habit.id}', '${dateStr}', this.value)" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700">${escapeHtml(val || '')}</textarea>
+        `;
+      }
+      return '';
+    }
+
+    function setModalDateHabitVal(habitId, dateStr, val) {
+      const dLog = ensureDayLog(dateStr);
+      if (val === null) delete dLog.habits[habitId];
+      else dLog.habits[habitId] = { ...(dLog.habits[habitId] || {}), value: val };
+      saveState();
+      renderAll();
+      renderCalendarModalContent();
+    }
+
+    function setModalDateDuration(habitId, dateStr, rawHrs) {
+      const num = parseFloat(rawHrs);
+      if (isNaN(num)) return;
+      const dLog = ensureDayLog(dateStr);
+      const prev = dLog.habits[habitId] || {};
+      dLog.habits[habitId] = { ...prev, value: { ...(prev.value || {}), hours: Math.round(num * 10) / 10 } };
+      saveState();
+      renderAll();
+      renderCalendarModalContent();
+    }
+
+    function updateDateNoteFromModal(habitId, dateStr, note) {
+      const dLog = ensureDayLog(dateStr);
+      dLog.habits[habitId] = { ...(dLog.habits[habitId] || { value: null }), note };
+      saveState();
+      renderAll();
+    }
+
+    function jumpCalendarToMainDashboard(dateStr) {
+      state.selectedDate = dateStr;
+      saveState();
+      closeModal();
+      renderAll();
+    }
+
+    function renderDedicatedPainCalendarModal(monthLabel, startWeekday, daysInMonth) {
+      const { year, month, editingDateStr } = calModalState;
+      let painFreeDays = 0;
+      let loggedDays = 0;
+      let cellsHtml = '';
+
+      for (let pad = 0; pad < startWeekday; pad++) {
+        cellsHtml += `<div class="h-14 sm:h-16 rounded-xl bg-stone-50/40 dark:bg-slate-900/20"></div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const pains = state.logs[dStr]?.pains || [];
+        const maxSev = pains.reduce((mx, p) => Math.max(mx, p.severity || 0), 0);
+        const isFuture = dStr > TODAY_STR;
+
+        let cls = 'bg-stone-100/70 dark:bg-slate-900/60 text-stone-500 border-stone-200/70 dark:border-slate-700';
+        let label = '';
+        if (!isFuture) {
+          loggedDays++;
+          if (maxSev === 0) {
+            painFreeDays++;
+            cls = 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800';
+            label = `<span class="text-[10px] font-semibold">0</span>`;
+          } else if (maxSev <= 5) {
+            cls = 'bg-amber-400 text-stone-950 border-amber-500';
+            label = `<span class="text-[10px] font-bold">${maxSev}/10</span>`;
+          } else {
+            cls = 'bg-rose-600 text-white border-rose-700';
+            label = `<span class="text-[10px] font-bold">${maxSev}/10</span>`;
+          }
+        }
+
+        cellsHtml += `
+          <button onclick="selectCalendarEditDate('${dStr}')" class="h-14 sm:h-16 rounded-xl border p-1.5 flex flex-col items-start justify-between transition ${cls} ${editingDateStr === dStr ? 'ring-2 ring-stone-900 dark:ring-white' : ''}">
+            <span class="text-[11px] font-bold">${day}</span>
+            <div class="w-full text-center">${label}</div>
+          </button>
+        `;
+      }
+
+      const selPains = editingDateStr ? (state.logs[editingDateStr]?.pains || []) : [];
+
+      openModalWithHtml(`
+        <div class="space-y-4">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="font-serif text-lg sm:text-xl font-semibold text-stone-900 dark:text-slate-100">Pain & Symptom Heatmap</h3>
+              <p class="text-xs text-emerald-800 dark:text-emerald-400 font-medium mt-0.5">${painFreeDays} pain-free days out of ${loggedDays} elapsed days this month</p>
+            </div>
+            <button onclick="closeModal()" class="p-2 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-700">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between bg-stone-100 dark:bg-slate-900 p-2 rounded-xl">
+            <button onclick="shiftCalendarMonth(-1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800">← Prev</button>
+            <span class="text-sm font-bold">${monthLabel}</span>
+            <button onclick="shiftCalendarMonth(1)" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800">Next →</button>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-stone-400">
+            <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5">${cellsHtml}</div>
+
+          <div class="flex flex-wrap gap-3 text-[11px] text-stone-500">
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-200 border border-emerald-400"></span> 0 Pain-Free</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400"></span> 1–5 Mild/Mod</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-600"></span> 6–10 High</span>
+          </div>
+
+          ${editingDateStr ? `
+            <div class="p-3.5 rounded-xl bg-stone-50 dark:bg-slate-900/80 border border-stone-200 dark:border-slate-700 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold">${editingDateStr} Episodes</span>
+                <button onclick="jumpCalendarToMainDashboard('${editingDateStr}')" class="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline">Open day to log/edit →</button>
+              </div>
+              ${selPains.length === 0 ? `<p class="text-xs text-emerald-700">No pain logged on this day.</p>` : selPains.map(p => `
+                <p class="text-xs text-stone-700 dark:text-slate-200">• <strong>${escapeHtml(p.location)}</strong> (${p.severity}/10 at ${escapeHtml(p.time || '')}) ${p.note ? '— ' + escapeHtml(p.note) : ''}</p>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `);
+    }
+
+    /* ============================================================================
+       4. "+ ADD HABIT OR QUESTION" CUSTOM BUILDER MODAL (ALL 6 INPUT TYPES)
+       ============================================================================ */
+    function openHabitBuilderModal(editHabitId = null) {
+      const existing = editHabitId ? state.habits.find(h => h.id === editHabitId) : null;
+      const title = existing?.title || '';
+      const timeOfDay = existing?.timeOfDay || 'Morning';
+      const type = existing?.type || 'checkmark';
+      const counterMode = existing?.counterMode || 'observation';
+      const targetCount = existing?.targetCount || 6;
+      const scaleOpts = (existing?.type === 'scale' && existing.options)
+        ? existing.options.join(', ')
+        : 'Good, Medium-Good, Medium, Medium-Bad, Bad';
+      const chipOpts = (existing?.type === 'chips' && existing.options)
+        ? existing.options.join(', ')
+        : 'Happy, Calm, Focused, Tired, Sad, Angry';
+      const multiSelect = existing?.multiSelect !== false;
+
+      const schedType = existing?.schedule?.type || 'daily';
+      const activeDays = existing?.schedule?.activeDays || 21;
+      const pauseDays = existing?.schedule?.pauseDays || 7;
+      const startDate = existing?.schedule?.startDate || TODAY_STR;
+      const weekdays = existing?.schedule?.days || [1, 2, 3, 4, 5];
+
+      openModalWithHtml(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-serif text-lg sm:text-xl font-semibold text-stone-900 dark:text-slate-100">
+              ${existing ? 'Edit Habit or Question' : 'Create Custom Habit or Daily Question'}
+            </h3>
+            <button onclick="closeModal()" class="p-2 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-700">✕</button>
+          </div>
+
+          <div class="space-y-3.5">
+            <!-- Title / Prompt -->
+            <div>
+              <label class="block text-xs font-semibold text-stone-700 dark:text-slate-200 mb-1">Habit Title or Custom Question</label>
+              <input id="hbTitle" type="text" value="${escapeHtml(title)}" placeholder="e.g., How many times did I pee? / Vitamin D / Evening Stretch"
+                class="w-full px-3 py-2 rounded-xl text-sm bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+            </div>
+
+            <!-- Time of Day & Input Type -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 dark:text-slate-200 mb-1">Dashboard Section</label>
+                <select id="hbTime" class="w-full px-3 py-2 rounded-xl text-sm bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700">
+                  ${['Morning', 'Anytime', 'Evening'].map(t => `<option value="${t}" ${timeOfDay === t ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 dark:text-slate-200 mb-1">Input Type (6 Modes)</label>
+                <select id="hbType" onchange="updateBuilderDynamicFields()" class="w-full px-3 py-2 rounded-xl text-sm bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700">
+                  <option value="checkmark" ${type === 'checkmark' ? 'selected' : ''}>1. Checkmark (Done / Late / Missed)</option>
+                  <option value="counter" ${type === 'counter' ? 'selected' : ''}>2. Counter / Tally ([-] count [+])</option>
+                  <option value="scale" ${type === 'scale' ? 'selected' : ''}>3. Ordered Scale (e.g., Good → Bad)</option>
+                  <option value="chips" ${type === 'chips' ? 'selected' : ''}>4. Category / Mood Chips</option>
+                  <option value="text" ${type === 'text' ? 'selected' : ''}>5. Free-Text Question & Answer</option>
+                  <option value="duration" ${type === 'duration' ? 'selected' : ''}>6. Duration (Hours)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Dynamic Sub-Options per Input Type -->
+            <div id="hbCounterBox" class="${type === 'counter' ? '' : 'hidden'} p-3 rounded-xl bg-stone-50 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 space-y-2">
+              <label class="block text-xs font-semibold">Counter Coloring Mode</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 cursor-pointer">
+                  <input type="radio" name="hbCounterMode" value="observation" ${counterMode === 'observation' ? 'checked' : ''} />
+                  <span><strong>Neutral Observation</strong> (Blue intensity, e.g., times peed)</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 cursor-pointer">
+                  <input type="radio" name="hbCounterMode" value="goal" ${counterMode === 'goal' ? 'checked' : ''} />
+                  <span><strong>Daily Goal Target</strong> (Green when target reached)</span>
+                </label>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <span class="text-xs text-stone-500">Goal Target Number (if Goal Mode):</span>
+                <input id="hbTargetCount" type="number" min="1" value="${targetCount}" class="w-20 px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div id="hbScaleBox" class="${type === 'scale' ? '' : 'hidden'} p-3 rounded-xl bg-stone-50 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 space-y-1">
+              <label class="block text-xs font-semibold">Ordered Options (comma-separated from Best → Worst)</label>
+              <input id="hbScaleOpts" type="text" value="${escapeHtml(scaleOpts)}" class="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+            </div>
+
+            <div id="hbChipsBox" class="${type === 'chips' ? '' : 'hidden'} p-3 rounded-xl bg-stone-50 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 space-y-2">
+              <label class="block text-xs font-semibold">Custom Chips / Tags (comma-separated)</label>
+              <input id="hbChipOpts" type="text" value="${escapeHtml(chipOpts)}" class="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+              <label class="flex items-center gap-2 text-xs">
+                <input id="hbMultiSelect" type="checkbox" ${multiSelect ? 'checked' : ''} class="accent-emerald-700" />
+                <span>Allow selecting multiple chips on the same day</span>
+              </label>
+            </div>
+
+            <!-- Schedule Rules -->
+            <div class="p-3.5 rounded-xl bg-stone-50 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 dark:text-slate-200 mb-1">Schedule Rule</label>
+                <select id="hbSchedType" onchange="updateBuilderDynamicFields()" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700">
+                  <option value="daily" ${schedType === 'daily' ? 'selected' : ''}>Every Day (Daily Goal)</option>
+                  <option value="cyclical" ${schedType === 'cyclical' ? 'selected' : ''}>Cyclical (X Days Active / Y Days Pause — e.g. 21/7 Pill)</option>
+                  <option value="weekdays" ${schedType === 'weekdays' ? 'selected' : ''}>Specific Weekdays (Mon–Sun)</option>
+                  <option value="observational" ${schedType === 'observational' ? 'selected' : ''}>Log Anytime / Observational (No missed-day penalty)</option>
+                </select>
+              </div>
+
+              <!-- Cyclical Sub-options -->
+              <div id="hbCyclicalBox" class="${schedType === 'cyclical' ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div>
+                  <label class="block text-stone-500 mb-0.5">Active Days</label>
+                  <input id="hbActiveDays" type="number" min="1" value="${activeDays}" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-stone-500 mb-0.5">Pause Days</label>
+                  <input id="hbPauseDays" type="number" min="1" value="${pauseDays}" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="block text-stone-500 mb-0.5">Cycle Day 1 Start</label>
+                  <input id="hbCycleStart" type="date" value="${startDate}" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700" />
+                </div>
+              </div>
+
+              <!-- Weekdays Sub-options -->
+              <div id="hbWeekdaysBox" class="${schedType === 'weekdays' ? '' : 'hidden'} flex flex-wrap gap-1.5">
+                ${[['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]].map(([lbl, num]) => `
+                  <label class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-xs cursor-pointer">
+                    <input type="checkbox" class="hbWeekdayChk accent-emerald-700" value="${num}" ${weekdays.includes(num) ? 'checked' : ''} />
+                    <span>${lbl}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer Buttons -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+            ${existing ? `
+              <button onclick="deleteHabitFromBuilder('${existing.id}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+                Delete Tracker
+              </button>
+            ` : '<div></div>'}
+            <div class="flex items-center gap-2">
+              <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-medium border border-stone-200 dark:border-slate-700">Cancel</button>
+              <button onclick="saveHabitFromBuilder(${existing ? `'${existing.id}'` : 'null'})" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white shadow-sm">
+                ${existing ? 'Save Changes' : 'Create Tracker'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function updateBuilderDynamicFields() {
+      const t = document.getElementById('hbType')?.value;
+      const s = document.getElementById('hbSchedType')?.value;
+      document.getElementById('hbCounterBox')?.classList.toggle('hidden', t !== 'counter');
+      document.getElementById('hbScaleBox')?.classList.toggle('hidden', t !== 'scale');
+      document.getElementById('hbChipsBox')?.classList.toggle('hidden', t !== 'chips');
+      document.getElementById('hbCyclicalBox')?.classList.toggle('hidden', s !== 'cyclical');
+      document.getElementById('hbWeekdaysBox')?.classList.toggle('hidden', s !== 'weekdays');
+    }
+
+    function saveHabitFromBuilder(editId) {
+      const title = (document.getElementById('hbTitle')?.value || '').trim();
+      if (!title) {
+        showToast('Please enter a habit title or custom question.', 'warn');
+        return;
+      }
+      const timeOfDay = document.getElementById('hbTime').value;
+      const type = document.getElementById('hbType').value;
+      const schedType = document.getElementById('hbSchedType').value;
+
+      let schedule = { type: schedType };
+      if (schedType === 'cyclical') {
+        schedule.activeDays = Math.max(1, parseInt(document.getElementById('hbActiveDays').value, 10) || 21);
+        schedule.pauseDays = Math.max(1, parseInt(document.getElementById('hbPauseDays').value, 10) || 7);
+        schedule.startDate = document.getElementById('hbCycleStart').value || TODAY_STR;
+      } else if (schedType === 'weekdays') {
+        const chks = Array.from(document.querySelectorAll('.hbWeekdayChk:checked')).map(c => Number(c.value));
+        schedule.days = chks.length > 0 ? chks : [1, 2, 3, 4, 5];
+      }
+
+      const habitObj = {
+        id: editId || ('h_' + Date.now()),
+        title,
+        timeOfDay,
+        type,
+        schedule
+      };
+
+      if (type === 'counter') {
+        const modeEl = document.querySelector('input[name="hbCounterMode"]:checked');
+        habitObj.counterMode = modeEl ? modeEl.value : 'observation';
+        habitObj.targetCount = Math.max(1, parseInt(document.getElementById('hbTargetCount').value, 10) || 6);
+      } else if (type === 'scale') {
+        const opts = document.getElementById('hbScaleOpts').value.split(',').map(s => s.trim()).filter(Boolean);
+        habitObj.options = opts.length >= 2 ? opts : ['Good', 'Medium', 'Bad'];
+      } else if (type === 'chips') {
+        const opts = document.getElementById('hbChipOpts').value.split(',').map(s => s.trim()).filter(Boolean);
+        habitObj.options = opts.length >= 1 ? opts : ['Happy', 'Calm', 'Tired'];
+        habitObj.multiSelect = document.getElementById('hbMultiSelect').checked;
+      } else if (type === 'duration') {
+        habitObj.targetHours = 7.5;
+        habitObj.warnHours = 6.0;
+      }
+
+      if (editId) {
+        const idx = state.habits.findIndex(h => h.id === editId);
+        if (idx !== -1) state.habits[idx] = habitObj;
+      } else {
+        state.habits.push(habitObj);
+      }
+
+      saveState();
+      closeModal();
+      renderAll();
+      showToast(editId ? `Updated "${title}"` : `Added "${title}" to your dashboard!`);
+    }
+
+    function deleteHabitFromBuilder(id) {
+      state.habits = state.habits.filter(h => h.id !== id);
+      saveState();
+      closeModal();
+      renderAll();
+      showToast('Tracker removed.', 'warn');
+    }
+
+    /* ============================================================================
+       8. ANYTIME MULTI-TAB EXCEL (.XLSX) EXPORT VIA SHEETJS
+       ============================================================================ */
+    function openExportModal() {
+      const start30 = addDaysStr(TODAY_STR, -29);
+      openModalWithHtml(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-serif text-lg sm:text-xl font-semibold text-stone-900 dark:text-slate-100">Export Personal Records (.xlsx)</h3>
+              <p class="text-xs text-stone-500 dark:text-slate-400">Generates a 3-sheet Excel workbook: Daily Master Log, Timestamped Timeline & Habit Summary</p>
+            </div>
+            <button onclick="closeModal()" class="p-2 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-700">✕</button>
+          </div>
+
+          <div class="space-y-3">
+            <label class="block text-xs font-semibold text-stone-700 dark:text-slate-200">Select Date Range</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <button onclick="setExportPreset(30)" id="expBtn30" class="expPresetBtn py-2 px-3 rounded-xl font-semibold bg-emerald-800 text-white">Last 30 Days</button>
+              <button onclick="setExportPreset(90)" id="expBtn90" class="expPresetBtn py-2 px-3 rounded-xl font-medium bg-stone-100 dark:bg-slate-900">Last 90 Days</button>
+              <button onclick="setExportPreset(0)" id="expBtnAll" class="expPresetBtn py-2 px-3 rounded-xl font-medium bg-stone-100 dark:bg-slate-900">All History</button>
+              <button onclick="setExportPreset(-1)" id="expBtnCustom" class="expPresetBtn py-2 px-3 rounded-xl font-medium bg-stone-100 dark:bg-slate-900">Custom Dates</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label class="block text-[11px] text-stone-500 mb-1">From Date</label>
+                <input id="exportStartDate" type="date" value="${start30}" class="w-full px-3 py-2 rounded-xl text-xs bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-stone-500 mb-1">To Date</label>
+                <input id="exportEndDate" type="date" value="${TODAY_STR}" class="w-full px-3 py-2 rounded-xl text-xs bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-slate-700 text-xs text-stone-700 dark:text-slate-300 space-y-1">
+              <p class="font-semibold text-stone-900 dark:text-slate-100">Included Tabs in Workbook:</p>
+              <p>1. <strong>Daily Master Log</strong> — One row per date with Sleep, Pill cycle status, every custom habit/question & notes, Meals, Trigger Tags, Max Pain & Details.</p>
+              <p>2. <strong>Food & Pain Timeline</strong> — Chronological timestamped meals, pain episodes & counter tap times.</p>
+              <p>3. <strong>Habit Summary</strong> — Active-day consistency % (pause days kept neutral) and averages.</p>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-medium border border-stone-200 dark:border-slate-700">Cancel</button>
+            <button onclick="downloadExcelWorkbook()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white shadow-sm flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+              <span>Download .xlsx File</span>
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function setExportPreset(days) {
+      document.querySelectorAll('.expPresetBtn').forEach(b => {
+        b.className = 'expPresetBtn py-2 px-3 rounded-xl font-medium bg-stone-100 dark:bg-slate-900';
+      });
+      const startInp = document.getElementById('exportStartDate');
+      const endInp = document.getElementById('exportEndDate');
+      endInp.value = TODAY_STR;
+
+      if (days === 30) {
+        document.getElementById('expBtn30').className = 'expPresetBtn py-2 px-3 rounded-xl font-semibold bg-emerald-800 text-white';
+        startInp.value = addDaysStr(TODAY_STR, -29);
+      } else if (days === 90) {
+        document.getElementById('expBtn90').className = 'expPresetBtn py-2 px-3 rounded-xl font-semibold bg-emerald-800 text-white';
+        startInp.value = addDaysStr(TODAY_STR, -89);
+      } else if (days === 0) {
+        document.getElementById('expBtnAll').className = 'expPresetBtn py-2 px-3 rounded-xl font-semibold bg-emerald-800 text-white';
+        const allDates = Object.keys(state.logs).sort();
+        startInp.value = allDates[0] || addDaysStr(TODAY_STR, -30);
+      } else {
+        document.getElementById('expBtnCustom').className = 'expPresetBtn py-2 px-3 rounded-xl font-semibold bg-emerald-800 text-white';
+      }
+    }
+
+    function formatHabitCellForExcel(habit, dateStr, entry) {
+      const sched = getHabitScheduleStatus(habit, dateStr);
+      const val = entry?.value;
+      const noteSuffix = entry?.note ? ` [Note: ${entry.note}]` : '';
+
+      if (sched.isPause && (val === undefined || val === null || val === '')) {
+        return (sched.badge || 'Scheduled Pause') + noteSuffix;
+      }
+      if (val === undefined || val === null || val === '') return noteSuffix ? noteSuffix.trim() : '';
+
+      if (habit.type === 'checkmark') {
+        const base = val === 'done' ? 'Done' : val === 'late' ? 'Late / Partial' : 'Missed';
+        const cyc = sched.cycleDay ? ` (Day ${sched.cycleDay}/${sched.cycleTotal})` : '';
+        return `${base}${cyc}${noteSuffix}`;
+      }
+      if (habit.type === 'duration') {
+        const h = val.hours ?? '';
+        const win = val.bedTime && val.wakeTime ? ` (${val.bedTime}-${val.wakeTime})` : '';
+        return `${h}${win}${noteSuffix}`;
+      }
+      if (habit.type === 'counter') {
+        return noteSuffix ? `${val}${noteSuffix}` : Number(val);
+      }
+      if (habit.type === 'chips') {
+        const joined = Array.isArray(val) ? val.join(', ') : String(val);
+        return `${joined}${noteSuffix}`;
+      }
+      return `${String(val)}${noteSuffix}`;
+    }
+
+    function autoFitSheetColumns(rows) {
+      if (!rows || rows.length === 0) return [];
+      const keys = Object.keys(rows[0]);
+      return keys.map(k => {
+        let maxLen = k.length;
+        rows.forEach(r => {
+          const cellStr = String(r[k] ?? '');
+          if (cellStr.length > maxLen) maxLen = cellStr.length;
+        });
+        return { wch: Math.min(48, Math.max(12, maxLen + 3)) };
+      });
+    }
+
+    function downloadExcelWorkbook() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library is still loading—please try again in a moment.', 'error');
+        return;
+      }
+      const startStr = document.getElementById('exportStartDate')?.value || addDaysStr(TODAY_STR, -29);
+      const endStr = document.getElementById('exportEndDate')?.value || TODAY_STR;
+      if (startStr > endStr) {
+        showToast('Start date must be before end date.', 'warn');
+        return;
+      }
+
+      // Build ordered date list from startStr to endStr
+      const dateList = [];
+      let cur = startStr;
+      let guard = 0;
+      while (cur <= endStr && guard < 2000) {
+        dateList.push(cur);
+        cur = addDaysStr(cur, 1);
+        guard++;
+      }
+
+      // 1. TAB 1: Daily Master Log
+      const masterRows = dateList.map(dStr => {
+        const dLog = state.logs[dStr] || { habits: {}, foods: [], pains: [] };
+        const row = { 'Date': dStr };
+
+        // Dynamic column for every habit & custom question
+        state.habits.forEach(h => {
+          row[h.title] = formatHabitCellForExcel(h, dStr, dLog.habits?.[h.id]);
+        });
+
+        // Food & Triggers summary
+        const foods = dLog.foods || [];
+        row['Food Eaten'] = foods.map(f => `${f.slot[0]}: ${f.text}`).join('; ');
+        const tagSet = new Set();
+        foods.forEach(f => (f.tags || []).forEach(t => tagSet.add(t)));
+        row['Food Trigger Tags'] = Array.from(tagSet).join(', ');
+
+        // Pain summary
+        const pains = dLog.pains || [];
+        const maxPain = pains.reduce((mx, p) => Math.max(mx, p.severity || 0), 0);
+        row['Max Pain (0-10)'] = maxPain;
+        row['Pain Details & Remedies'] = pains.length === 0
+          ? 'None'
+          : pains.map(p => `${p.location} (${p.severity}/10 at ${p.time || '—'})${p.note ? ' - ' + p.note : ''}`).join('; ');
+
+        return row;
+      });
+
+      // 2. TAB 2: Food & Pain & Counter Timestamped Timeline
+      const timelineRows = [];
+      dateList.forEach(dStr => {
+        const dLog = state.logs[dStr];
+        if (!dLog) return;
+        (dLog.foods || []).forEach(f => {
+          timelineRows.push({
+            'Date': dStr,
+            'Time': f.time || '',
+            'Entry Type': `Meal (${f.slot})`,
+            'Item / Location': f.text,
+            'Severity / Value': '',
+            'Tags': (f.tags || []).join(', '),
+            'Notes': ''
+          });
+        });
+        (dLog.pains || []).forEach(p => {
+          timelineRows.push({
+            'Date': dStr,
+            'Time': p.time || '',
+            'Entry Type': 'Pain / Symptom',
+            'Item / Location': p.location,
+            'Severity / Value': `${p.severity}/10`,
+            'Tags': '',
+            'Notes': p.note || ''
+          });
+        });
+        state.habits.filter(h => h.type === 'counter').forEach(h => {
+          const entry = dLog.habits?.[h.id];
+          if (entry?.timestamps?.length) {
+            timelineRows.push({
+              'Date': dStr,
+              'Time': entry.timestamps.join(', '),
+              'Entry Type': 'Counter Timestamps',
+              'Item / Location': h.title,
+              'Severity / Value': `${entry.value}x total`,
+              'Tags': '',
+              'Notes': entry.note || ''
+            });
+          }
+        });
+      });
+
+      if (timelineRows.length === 0) {
+        timelineRows.push({ 'Date': startStr, 'Time': '', 'Entry Type': 'Info', 'Item / Location': 'No timestamped entries in selected range', 'Severity / Value': '', 'Tags': '', 'Notes': '' });
+      }
+
+      // 3. TAB 3: Habit Summary
+      const summaryRows = state.habits.map(h => {
+        let activeScheduled = 0;
+        let pauseDays = 0;
+        let loggedDays = 0;
+        let scoreSum = 0;
+        let numSum = 0;
+
+        dateList.forEach(dStr => {
+          const sched = getHabitScheduleStatus(h, dStr);
+          const entry = state.logs[dStr]?.habits?.[h.id];
+          const val = entry?.value;
+          if (sched.isPause) pauseDays++;
+          else activeScheduled++;
+
+          if (isHabitAnswered(h, entry)) {
+            loggedDays++;
+            if (h.type === 'checkmark') {
+              if (val === 'done') scoreSum += 1;
+              else if (val === 'late') scoreSum += 0.65;
+            } else if (h.type === 'duration' && typeof val?.hours === 'number') {
+              numSum += val.hours;
+              if (val.hours >= (h.targetHours || 7.5)) scoreSum += 1;
+              else if (val.hours >= (h.warnHours || 6.0)) scoreSum += 0.6;
+            } else if (h.type === 'counter') {
+              numSum += Number(val || 0);
+              if (h.counterMode !== 'observation' && Number(val) >= (h.targetCount || 1)) scoreSum += 1;
+            }
+          }
+        });
+
+        let metric = `${loggedDays} days logged`;
+        if (h.type === 'duration') {
+          metric = loggedDays > 0 ? `Avg ${(numSum / loggedDays).toFixed(2)} hrs/night` : 'No logs';
+        } else if (h.type === 'counter' && h.counterMode === 'observation') {
+          metric = loggedDays > 0 ? `Avg ${(numSum / loggedDays).toFixed(1)}/day (Total ${numSum})` : 'No logs';
+        } else if (h.type === 'checkmark' || (h.type === 'counter' && h.counterMode !== 'observation')) {
+          const pct = activeScheduled > 0 ? Math.round((scoreSum / activeScheduled) * 100) : 100;
+          metric = `${pct}% Active-Day Consistency`;
+        }
+
+        return {
+          'Habit / Question': h.title,
+          'Input Type': h.type,
+          'Schedule Rule': h.schedule?.type || 'daily',
+          'Active Scheduled Days': activeScheduled,
+          'Neutral Pause Days': pauseDays,
+          'Days Logged': loggedDays,
+          'Performance / Summary Metric': metric
+        };
+      });
+
+      const wb = XLSX.utils.book_new();
+
+      const ws1 = XLSX.utils.json_to_sheet(masterRows);
+      ws1['!cols'] = autoFitSheetColumns(masterRows);
+      XLSX.utils.book_append_sheet(wb, ws1, 'Daily Master Log');
+
+      const ws2 = XLSX.utils.json_to_sheet(timelineRows);
+      ws2['!cols'] = autoFitSheetColumns(timelineRows);
+      XLSX.utils.book_append_sheet(wb, ws2, 'Food & Pain Timeline');
+
+      const ws3 = XLSX.utils.json_to_sheet(summaryRows);
+      ws3['!cols'] = autoFitSheetColumns(summaryRows);
+      XLSX.utils.book_append_sheet(wb, ws3, 'Habit Summary');
+
+      const filename = `Nutshell_Log_${startStr}_to_${endStr}.xlsx`;
+      XLSX.writeFile(wb, filename);
+      closeModal();
+      showToast(`Exported ${filename} (3 tabs)!`);
+    }
+
+    /* ============================================================================
+       SETTINGS & DEMO DATA MANAGEMENT MODAL
+       ============================================================================ */
+    function openSettingsModal() {
+      openModalWithHtml(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-serif text-lg sm:text-xl font-semibold text-stone-900 dark:text-slate-100">Settings & Data Management</h3>
+            <button onclick="closeModal()" class="p-2 rounded-xl text-stone-400 hover:bg-stone-100 dark:hover:bg-slate-700">✕</button>
+          </div>
+
+          <div class="space-y-3 text-xs sm:text-sm text-stone-600 dark:text-slate-300">
+            <div class="p-3.5 rounded-xl bg-stone-50 dark:bg-slate-900/70 border border-stone-200 dark:border-slate-700 space-y-2">
+              <p class="font-semibold text-stone-900 dark:text-slate-100">Local Privacy Storage</p>
+              <p class="text-xs">All your microhabits, pill cycles, sleep logs, meals, and symptoms are stored locally in your browser's <code>localStorage</code> and can be exported to Excel anytime.</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-slate-900/70 border border-amber-200 dark:border-slate-700 space-y-2.5">
+              <p class="font-semibold text-stone-900 dark:text-slate-100">Demo History Controls</p>
+              <p class="text-xs">Nutshell comes pre-seeded with ~22 days of realistic sample entries so you can immediately explore the color-coded calendars, 21/7 pill pause week, pain overlays, and Excel export.</p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button onclick="reseedDemoData()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition">
+                  Restore 22-Day Demo Data
+                </button>
+                <button onclick="clearHistoryKeepHabits()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">
+                  Clear Demo Logs (Start Fresh Today)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 dark:bg-slate-700 text-white">Done</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function reseedDemoData() {
+      state = createSeededState();
+      saveState();
+      closeModal();
+      renderAll();
+      showToast('Restored 22 days of sample history.');
+    }
+
+    function clearHistoryKeepHabits() {
+      state.logs = {};
+      state.activeSleepStartTs = null;
+      state.selectedDate = TODAY_STR;
+      saveState();
+      closeModal();
+      renderAll();
+      showToast('Cleared demo history — clean slate ready for today!');
+    }
+
+    /* ============================================================================
+       MASTER RENDER & LIVE SLEEP TICKER
+       ============================================================================ */
+    function renderAll() {
+      renderHeader();
+      renderSleepBanner();
+      renderNewsSection();
+      renderHabitsDashboard();
+      renderDailySpark();
+      renderFoodAndPainSection();
+    }
+
+    // Update live elapsed sleep badge every 30s when sleep timer is active
+    setInterval(() => {
+      if (state.activeSleepStartTs) {
+        const badge = document.getElementById('liveSleepElapsedBadge');
+        if (badge) badge.textContent = `${formatElapsedSleep(state.activeSleepStartTs)} elapsed`;
+      }
+    }, 30000);
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
+      updatePainSliderBadge(document.getElementById('painSeveritySlider').value);
+      // Attempt non-blocking live headline upgrade in background
+      refreshHeadlines(false);
+    });
+  </script>
+</body>
+</html>
